@@ -1,11 +1,11 @@
 id = "yclothes.translation"
 name = "Translation"
-version = "0.2.3"
+version = "0.2.4"
 description = "OpenIDEA 多引擎翻译插件：支持百度翻译、有道翻译、阿里翻译、Bing、Google、Microsoft Azure、DeepL 与 OpenAI 兼容服务商，提供左右分栏翻译弹窗、智能取词与驼峰分词、翻译并替换、行内/悬浮快速预览、代码注释批量翻译、历史记录、生词本与每日一词。"
 authors = ["yClothes"]
 homepage = "https://github.com/yClothes/openidea-translation"
 license = "MIT"
-change-notes = "0.2.3 — 首个社区商店发布版本：支持百度/有道/阿里/Bing/Google/Azure/DeepL/OpenAI 兼容 8 大引擎、双栏弹窗、智能取词分词、命名格式替换、注释批量翻译与行内预览、生词本与每日一词。"
+change-notes = "0.2.4 — 新增目标语言「自动（中↔英）」选项：单行自动识别中译英/英译中，多行中英混排自动逐行识别并按原行序合并返回。"
 categories = ["tools"]
 icon = "icon.svg"
 icon-dark = "icon.svg"

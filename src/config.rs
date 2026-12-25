@@ -173,6 +173,10 @@ pub fn find_target_lang(code: &str) -> &'static LangInfo {
     if l.code == "auto" { find_lang("zh-CN") } else { l }
 }
 
+pub fn normalize_target_pref(code: &str) -> &'static str {
+    find_lang(code).code
+}
+
 pub fn baidu_lang_code(code: &str) -> &'static str {
     match code {
         "auto" => "auto",
@@ -308,7 +312,7 @@ impl Default for PluginConfig {
         Self {
             engine: EngineKind::Baidu,
             source_lang: "auto".to_owned(),
-            target_lang: "zh-CN".to_owned(),
+            target_lang: "auto".to_owned(),
             auto_flip_zh_en: true,
             split_camel_case: true,
             selection_mode: "inclusive".to_owned(),
@@ -381,7 +385,7 @@ impl PluginConfig {
         Self {
             engine: EngineKind::from_id(&engine_raw),
             source_lang: find_lang(&source_raw).code.to_owned(),
-            target_lang: find_target_lang(&target_raw).code.to_owned(),
+            target_lang: normalize_target_pref(&target_raw).to_owned(),
             auto_flip_zh_en: host::setting_bool("autoFlipZhEn").unwrap_or(d.auto_flip_zh_en),
             split_camel_case: host::setting_bool("splitCamelCase").unwrap_or(d.split_camel_case),
             selection_mode,
@@ -431,7 +435,7 @@ impl PluginConfig {
     }
 
     pub fn set_target_lang(&mut self, code: &str) {
-        let resolved = find_target_lang(code).code.to_owned();
+        let resolved = normalize_target_pref(code).to_owned();
         self.target_lang = resolved.clone();
         let _ = host::storage::set(STORAGE_TARGET_LANG, &resolved);
     }

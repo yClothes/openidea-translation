@@ -19,10 +19,10 @@
     "targetLang": {
       "type": "string",
       "title": "目标语言",
-      "description": "翻译目标语言。",
+      "description": "默认 auto（自动中↔英互译，支持多行中英混排逐行识别）。",
       "group": "引擎与语言",
-      "enum": ["zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "ru", "pt", "it", "nl", "pl", "sv", "no", "da", "fi", "cs", "el", "tr", "ar", "he", "th", "vi", "id", "ms", "hi", "uk", "ro", "hu", "sk", "bg", "ca", "hr", "sl", "et"],
-      "default": "zh-CN"
+      "enum": ["auto", "zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "ru", "pt", "it", "nl", "pl", "sv", "no", "da", "fi", "cs", "el", "tr", "ar", "he", "th", "vi", "id", "ms", "hi", "uk", "ro", "hu", "sk", "bg", "ca", "hr", "sl", "et"],
+      "default": "auto"
     },
     "autoFlipZhEn": {
       "type": "boolean",

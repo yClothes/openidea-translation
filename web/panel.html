@@ -257,11 +257,9 @@
       const o1 = document.createElement('option');
       o1.value = l.code; o1.textContent = l.label;
       srcSelect.appendChild(o1);
-      if (l.code !== 'auto') {
-        const o2 = document.createElement('option');
-        o2.value = l.code; o2.textContent = l.label;
-        tgtSelect.appendChild(o2);
-      }
+      const o2 = document.createElement('option');
+      o2.value = l.code; o2.textContent = l.code === 'auto' ? '自动 (中↔英)' : l.label;
+      tgtSelect.appendChild(o2);
     }
     optionsFilled = true;
   }

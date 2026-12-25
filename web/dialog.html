@@ -743,17 +743,15 @@
       const o1 = document.createElement('option');
       o1.value = l.code; o1.textContent = l.label;
       srcLang.appendChild(o1);
-      if (l.code !== 'auto') {
-        const o2 = document.createElement('option');
-        o2.value = l.code; o2.textContent = l.label;
-        tgtLang.appendChild(o2);
-      }
+      const o2 = document.createElement('option');
+      o2.value = l.code; o2.textContent = l.code === 'auto' ? '自动 (中↔英)' : l.label;
+      tgtLang.appendChild(o2);
     }
     optionsFilled = true;
   }
 
   function updateLightning() {
-    lightningLabel.classList.toggle('show', !hasUserSetTargetLang);
+    lightningLabel.classList.toggle('show', tgtLang.value === 'auto' || !hasUserSetTargetLang);
   }
 
   function updateDictVisibility() {
@@ -1003,7 +1001,7 @@
     const r = lastResult;
     transArea.textContent = r.translation || '';
     const det = r.detected_lang && r.detected_lang !== 'auto' ? (langMap[r.detected_lang] || r.detected_lang) : '';
-    detectedLabel.textContent = srcLang.value === 'auto' && det ? det : '';
+    detectedLabel.textContent = srcLang.value === 'auto' && det ? det : (r.target_lang === 'auto' ? '逐行自动' : '');
     srcTranslit.textContent = r.src_transliteration || '';
     tgtTranslit.textContent = r.tgt_transliteration || '';
 
@@ -1141,19 +1139,25 @@
 
   srcLang.addEventListener('change', () => doTranslateNow());
   tgtLang.addEventListener('change', () => {
-    hasUserSetTargetLang = true;
+    hasUserSetTargetLang = tgtLang.value !== 'auto';
     updateLightning();
     doTranslateNow();
   });
 
   swapBtn.onclick = () => {
+    if (tgtLang.value === 'auto') {
+      const nextText = lastResult ? (lastResult.translation || '') : inputArea.value;
+      setInputTextImmediate(nextText);
+      doTranslateNow(nextText);
+      return;
+    }
     const oldSrc = (lastResult && lastResult.detected_lang && lastResult.detected_lang !== 'auto') ? lastResult.detected_lang : srcLang.value;
-    const oldTgt = (lastResult && lastResult.target_lang) ? lastResult.target_lang : tgtLang.value;
+    const oldTgt = (lastResult && lastResult.target_lang && lastResult.target_lang !== 'auto') ? lastResult.target_lang : tgtLang.value;
     if (oldSrc !== oldTgt) {
       const nextText = lastResult ? (lastResult.translation || '') : inputArea.value;
       srcLang.value = oldTgt === 'auto' ? 'auto' : oldTgt;
       tgtLang.value = oldSrc === 'auto' ? (oldTgt === 'en' ? 'zh-CN' : 'en') : oldSrc;
-      hasUserSetTargetLang = true;
+      hasUserSetTargetLang = tgtLang.value !== 'auto';
       updateLightning();
       detectedLabel.textContent = '';
       setInputTextImmediate(nextText);

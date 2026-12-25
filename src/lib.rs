@@ -86,9 +86,13 @@ impl TranslationPlugin {
             host::remove_status_item(STATUS_ID);
             return;
         }
-        let tgt = find_target_lang(&self.config.target_lang);
+        let tgt_label = if self.config.target_lang == "auto" {
+            "自动".to_owned()
+        } else {
+            find_target_lang(&self.config.target_lang).short_label.to_owned()
+        };
         let item = StatusItem {
-            text: format!("译 · {} → {}", self.config.engine.display_name(), tgt.short_label),
+            text: format!("译 · {} → {tgt_label}", self.config.engine.display_name()),
             tooltip: Some("Translation 翻译插件（点击打开快捷菜单）".to_owned()),
             command: Some("translate".to_owned()),
         };
@@ -180,7 +184,15 @@ impl TranslationPlugin {
         }
         let src = override_src.unwrap_or(&cfg.source_lang);
         let base_tgt = override_tgt.unwrap_or(&cfg.target_lang);
-        let effective_tgt = if override_tgt.is_none() {
+
+        // Per-line mixed zh <-> en auto-detection when target is `auto`.
+        if base_tgt == "auto" && original.contains('\n') && text_utils::has_mixed_zh_en_lines(original) {
+            return self.run_mixed_multiline_translate(&cfg, original, src);
+        }
+
+        let effective_tgt = if base_tgt == "auto" {
+            text_utils::detect_zh_en_target(original).to_owned()
+        } else if override_tgt.is_none() {
             text_utils::resolve_target_lang(original, base_tgt, cfg.auto_flip_zh_en)
         } else {
             base_tgt.to_owned()
@@ -206,6 +218,84 @@ impl TranslationPlugin {
         Ok(result)
     }
 
+    /// Translates mixed Chinese/English multi-line text line by line in batches grouped by target language.
+    fn run_mixed_multiline_translate(
+        &mut self,
+        cfg: &PluginConfig,
+        original: &str,
+        src: &str,
+    ) -> Result<TranslationResult, Error> {
+        let key = store::cache_key(cfg.engine.id(), src, "auto-mixed", original);
+        if cfg.enable_cache {
+            if let Some(mut cached) = store::get_cached(&key) {
+                cached.from_cache = true;
+                cached.original = original.to_owned();
+                store::push_history(&cached);
+                return Ok(cached);
+            }
+        }
+
+        let raw_lines: Vec<&str> = original.split('\n').collect();
+        let mut to_zh_idx = Vec::new();
+        let mut to_zh_texts = Vec::new();
+        let mut to_en_idx = Vec::new();
+        let mut to_en_texts = Vec::new();
+        let mut outputs: Vec<String> = raw_lines
+            .iter()
+            .map(|l| l.strip_suffix('\r').unwrap_or(l).to_owned())
+            .collect();
+
+        for (i, line) in raw_lines.iter().enumerate() {
+            let trimmed = line.strip_suffix('\r').unwrap_or(line).trim();
+            if trimmed.is_empty() || !trimmed.chars().any(char::is_alphabetic) {
+                continue;
+            }
+            let normalized = text_utils::normalize_for_translation(trimmed, cfg.split_camel_case);
+            if text_utils::detect_zh_en_target(trimmed) == "en" {
+                to_en_idx.push(i);
+                to_en_texts.push(normalized);
+            } else {
+                to_zh_idx.push(i);
+                to_zh_texts.push(normalized);
+            }
+        }
+
+        if !to_zh_texts.is_empty() {
+            let translated = engines::translate_batch(cfg, &to_zh_texts, src, "zh-CN", &mut self.bing_auth)?;
+            for (idx, text) in to_zh_idx.into_iter().zip(translated.into_iter()) {
+                outputs[idx] = text;
+            }
+        }
+        if !to_en_texts.is_empty() {
+            let translated = engines::translate_batch(cfg, &to_en_texts, src, "en", &mut self.bing_auth)?;
+            for (idx, text) in to_en_idx.into_iter().zip(translated.into_iter()) {
+                outputs[idx] = text;
+            }
+        }
+
+        let result = TranslationResult {
+            engine: cfg.engine.id().to_owned(),
+            original: original.to_owned(),
+            query: original.to_owned(),
+            translation: outputs.join("\n"),
+            src_lang: src.to_owned(),
+            target_lang: "auto".to_owned(),
+            detected_lang: "auto".to_owned(),
+            src_transliteration: None,
+            tgt_transliteration: None,
+            spell_correction: None,
+            dict: Vec::new(),
+            examples: Vec::new(),
+            alternatives: Vec::new(),
+            from_cache: false,
+        };
+        if cfg.enable_cache {
+            store::put_cached(key, result.clone());
+        }
+        store::push_history(&result);
+        Ok(result)
+    }
+
     fn is_result_starred(res: &TranslationResult) -> bool {
         let id = format!("{}|{}", res.original.trim().to_lowercase(), res.target_lang);
         store::get_wordbook().iter().any(|w| w.id == id)
@@ -214,7 +304,9 @@ impl TranslationPlugin {
     fn push_dialog_state(&self, sync_text: bool, loading: bool, toast: Option<&str>) {
         let variants = self.dialog_result.as_ref().map(Self::variants_json).unwrap_or_else(|| json!([]));
         let is_starred = self.dialog_result.as_ref().is_some_and(Self::is_result_starred);
-        let displayed_tgt = if !self.dialog_has_user_target {
+        let displayed_tgt = if self.config.target_lang == "auto" {
+            "auto"
+        } else if !self.dialog_has_user_target {
             self.dialog_result
                 .as_ref()
                 .map(|r| r.target_lang.as_str())
@@ -542,17 +634,18 @@ impl TranslationPlugin {
     fn cmd_switch_target_lang(&mut self) -> Result<Option<String>, Error> {
         let items: Vec<PickItem> = SUPPORTED_LANGS
             .iter()
-            .filter(|l| l.code != "auto")
             .map(|l| {
+                let label = if l.code == "auto" { "自动（中↔英）" } else { l.label };
                 let mark = if l.code == self.config.target_lang { "✓ 当前" } else { l.code };
-                PickItem::new(l.code, l.label).description(mark)
+                PickItem::new(l.code, label).description(mark)
             })
             .collect();
         if let Some(chosen) = host::pick("选择目标语言", &items)? {
             self.config.set_target_lang(&chosen);
             self.update_status_bar();
             self.push_panel_state(false, None);
-            host::notify(NotificationLevel::Info, "Translation", &format!("目标语言已切换为 {}", find_target_lang(&chosen).label));
+            let label = if chosen == "auto" { "自动（中↔英）" } else { find_target_lang(&chosen).label };
+            host::notify(NotificationLevel::Info, "Translation", &format!("目标语言已切换为 {label}"));
         }
         Ok(None)
     }
@@ -596,6 +689,7 @@ impl TranslationPlugin {
                         if res.detected_lang != "auto"
                             && res.target_lang != "auto"
                             && res.detected_lang == res.target_lang
+                            && tgt != Some("auto")
                             && !user_set_target
                         {
                             let flipped = if res.target_lang == "en" { "zh-CN" } else { "en" };
@@ -985,6 +1079,29 @@ mod tests {
         // Word of the day
         plugin.run_command("word-of-day", &host.invocation(), None).unwrap();
         assert!(!host.notifications_with_actions().is_empty() || !host.notifications().is_empty());
+    }
+
+    #[test]
+    fn mixed_multiline_auto_translates_each_line_to_opposite_lang() {
+        let host = test_host();
+        host.set_setting("engine", r#""google""#);
+        host.set_setting("targetLang", r#""auto""#);
+        host.open_editor("/p/mix.txt", "plaintext", "hello world\n\n你好世界", &[(0, 0, 2, 4)]);
+        host.on_fetch(|req| {
+            if req.url.contains("query.target_language=zh-CN") {
+                Ok(mock_google_ok("你好，世界", "en"))
+            } else {
+                Ok(mock_google_ok("Hello world", "zh-CN"))
+            }
+        });
+
+        let mut plugin = TranslationPlugin::default();
+        plugin.activate(&Context::default()).unwrap();
+        plugin.run_command("translate", &host.invocation(), None).unwrap();
+        let (_, raw) = host.view_messages().into_iter().rev().find(|(v, _)| v == DIALOG_ID).unwrap();
+        let state: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(state["tgt"], "auto");
+        assert_eq!(state["result"]["translation"], "你好，世界\n\nHello world");
     }
 
     #[test]

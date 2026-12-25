@@ -154,6 +154,9 @@ pub fn contains_cjk(s: &str) -> bool {
 
 /// Counts CJK vs Latin letters to decide if auto-flip zh <-> en should trigger.
 pub fn resolve_target_lang(text: &str, configured_target: &str, auto_flip: bool) -> String {
+    if configured_target == "auto" {
+        return detect_zh_en_target(text).to_owned();
+    }
     if !auto_flip {
         return configured_target.to_owned();
     }
@@ -176,6 +179,45 @@ pub fn resolve_target_lang(text: &str, configured_target: &str, auto_flip: bool)
     } else {
         configured_target.to_owned()
     }
+}
+
+/// Detects target language for automatic zh <-> en mode on a single text chunk.
+pub fn detect_zh_en_target(text: &str) -> &'static str {
+    let mut cjk = 0usize;
+    let mut latin = 0usize;
+    for c in text.chars() {
+        if is_cjk(c) {
+            cjk += 1;
+        } else if c.is_ascii_alphabetic() {
+            latin += 1;
+        }
+    }
+    if cjk > 0 && cjk >= latin {
+        "en"
+    } else {
+        "zh-CN"
+    }
+}
+
+/// Checks whether a multi-line text contains lines targeting different languages (zh-CN vs en).
+pub fn has_mixed_zh_en_lines(text: &str) -> bool {
+    let mut saw_en_target = false;
+    let mut saw_zh_target = false;
+    for line in text.split('\n') {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || !trimmed.chars().any(char::is_alphabetic) {
+            continue;
+        }
+        if detect_zh_en_target(trimmed) == "en" {
+            saw_en_target = true;
+        } else {
+            saw_zh_target = true;
+        }
+        if saw_en_target && saw_zh_target {
+            return true;
+        }
+    }
+    false
 }
 
 fn is_ident_char(c: char) -> bool {
