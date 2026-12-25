@@ -1,0 +1,290 @@
+id = "yclothes.translation"
+name = "Translation"
+version = "0.2.3"
+description = "OpenIDEA 多引擎翻译插件：支持百度翻译、有道翻译、阿里翻译、Bing、Google、Microsoft Azure、DeepL 与 OpenAI 兼容服务商，提供左右分栏翻译弹窗、智能取词与驼峰分词、翻译并替换、行内/悬浮快速预览、代码注释批量翻译、历史记录、生词本与每日一词。"
+authors = ["yClothes"]
+homepage = "https://github.com/yClothes/openidea-translation"
+license = "MIT"
+change-notes = "0.2.3 — 首个社区商店发布版本：支持百度/有道/阿里/Bing/Google/Azure/DeepL/OpenAI 兼容 8 大引擎、双栏弹窗、智能取词分词、命名格式替换、注释批量翻译与行内预览、生词本与每日一词。"
+categories = ["tools"]
+icon = "icon.svg"
+icon-dark = "icon.svg"
+engines.openidea = "^1.18"
+wasm = "dist/plugin.wasm"
+activation = [
+    "on-command:*",
+    "on-view:translator",
+    "on-event:settings-changed"
+]
+
+[capabilities]
+required = [
+    "events",
+    "editor.read",
+    "editor.write",
+    "project.read",
+    "storage",
+    "clipboard",
+    "net:www.bing.com",
+    "net:edge.microsoft.com",
+    "net:translate-pa.googleapis.com",
+    "net:fanyi-api.baidu.com"
+]
+optional = [
+    "clipboard.read",
+    "secrets",
+    "net:api.cognitive.microsofttranslator.com",
+    "net:openapi.youdao.com",
+    "net:mt.aliyuncs.com",
+    "net:open.bigmodel.cn",
+    "net:api.siliconflow.cn",
+    "net:api-free.deepl.com",
+    "net:api.deepl.com",
+    "net:api.openai.com",
+    "net:api.deepseek.com",
+    "net:dashscope.aliyuncs.com",
+    "net:generativelanguage.googleapis.com",
+    "net:api.moonshot.cn",
+    "net:ark.cn-beijing.volces.com",
+    "net:localhost",
+    "net:ask",
+    "net:setting:openaiEndpoint"
+]
+
+[[contributes.secrets]]
+name = "azure-translator-key"
+label = "Microsoft Azure Translator Key"
+description = "用于 Microsoft Azure 翻译引擎（请求头 Ocp-Apim-Subscription-Key）。"
+
+[[contributes.secrets]]
+name = "deepl-api-key"
+label = "DeepL API Key"
+description = "用于 DeepL 翻译引擎（Free 或 Pro 账号）。"
+
+[[contributes.secrets]]
+name = "openai-api-key"
+label = "OpenAI / 兼容接口 API Key"
+description = "用于 OpenAI、DeepSeek、通义千问、Gemini、Kimi、豆包、Azure OpenAI 等（本地 Ollama 可关闭鉴权后留空）。"
+
+[[contributes.commands]]
+id = "translate"
+title = "Translation: 翻译选中内容（弹窗）"
+category = "Translation"
+icon = "toolbar_dark.svg"
+
+[[contributes.commands]]
+id = "translate-inline"
+title = "Translation: 快速翻译（行内/悬浮气泡）"
+category = "Translation"
+
+[[contributes.commands]]
+id = "translate-exclusive"
+title = "Translation: 仅翻译当前子词"
+category = "Translation"
+
+[[contributes.commands]]
+id = "translate-replace"
+title = "Translation: 翻译并替换…"
+category = "Translation"
+
+[[contributes.commands]]
+id = "translate-clipboard"
+title = "Translation: 翻译剪贴板内容"
+category = "Translation"
+
+[[contributes.commands]]
+id = "translate-comments-preview"
+title = "Translation: 注释行内译文预览（当前文件）"
+category = "Translation"
+
+[[contributes.commands]]
+id = "translate-comments-replace"
+title = "Translation: 批量翻译并替换注释（选区/当前文件）"
+category = "Translation"
+
+[[contributes.commands]]
+id = "clear-inline"
+title = "Translation: 清除行内译文预览"
+category = "Translation"
+
+[[contributes.commands]]
+id = "word-of-day"
+title = "Translation: 每日一词"
+category = "Translation"
+
+[[contributes.commands]]
+id = "translate-word"
+title = "Translation: 查询指定词条"
+category = "Translation"
+
+[[contributes.commands]]
+id = "open-panel"
+title = "Translation: 打开翻译与生词本面板"
+category = "Translation"
+
+[[contributes.commands]]
+id = "add-wordbook"
+title = "Translation: 收藏选中内容到生词本"
+category = "Translation"
+
+[[contributes.commands]]
+id = "switch-engine"
+title = "Translation: 切换翻译引擎…"
+category = "Translation"
+
+[[contributes.commands]]
+id = "switch-target-lang"
+title = "Translation: 切换目标语言…"
+category = "Translation"
+
+[[contributes.commands]]
+id = "clear-cache"
+title = "Translation: 清空翻译缓存"
+category = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "translate"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "translate-inline"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "translate-replace"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "translate-exclusive"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "add-wordbook"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "translate-comments-preview"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "translate-comments-replace"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "clear-inline"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "translate-clipboard"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "open-panel"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "mainToolbar"
+command = "translate"
+
+[[contributes.menus]]
+menu = "tools"
+command = "translate"
+
+[[contributes.menus]]
+menu = "tools"
+command = "translate-comments-preview"
+
+[[contributes.menus]]
+menu = "tools"
+command = "word-of-day"
+
+[[contributes.menus]]
+menu = "tools"
+command = "open-panel"
+
+[[contributes.menus]]
+menu = "tools"
+command = "switch-engine"
+
+[[contributes.keymaps]]
+command = "translate"
+key = "Ctrl+Shift+Y"
+mac = "Meta+Shift+Y"
+
+[[contributes.keymaps]]
+command = "translate-replace"
+key = "Ctrl+Shift+X"
+mac = "Meta+Shift+X"
+
+[[contributes.keymaps]]
+command = "translate-inline"
+key = "Ctrl+Shift+U"
+mac = "Meta+Shift+U"
+
+[[contributes.statusBar]]
+id = "translator-state"
+text = "译 · Bing"
+tooltip = "Translation 翻译插件（点击打开快捷菜单）"
+command = "translate"
+align = "right"
+priority = 190
+
+[[contributes.dialogs]]
+id = "translate-dialog"
+title = "Translation"
+web = "web/dialog.html"
+width = 620
+height = 380
+
+[[contributes.overlays]]
+id = "translate-bubble"
+web = "web/bubble.html"
+width = 360
+height = 110
+anchor = "top-right"
+interactive = false
+
+[[contributes.views]]
+id = "translator"
+title = "Translation"
+icon = "icon.svg"
+location = "right"
+
+[contributes.settings]
+title = "Translation 翻译插件"
+
+[[contributes.settings.pages]]
+id = "general"
+title = "常用设置"
+schema = "settings/general.json"
+
+[[contributes.settings.pages.actions]]
+title = "切换翻译引擎"
+command = "switch-engine"
+
+[[contributes.settings.pages.actions]]
+title = "每日一词"
+command = "word-of-day"
+
+[[contributes.settings.pages.actions]]
+title = "清空翻译缓存"
+command = "clear-cache"
+
+[[contributes.settings.pages]]
+id = "engines"
+title = "引擎配置"
+schema = "settings/engines.json"
+
+[[contributes.settings.pages.actions]]
+title = "打开翻译面板"
+command = "open-panel"

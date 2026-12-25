@@ -1,0 +1,1300 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  :root {
+    --jb-pane-bg: #2b2d30;
+    --jb-editor-bg: #1e1f22;
+    --jb-dict-bg: #232528;
+    --jb-border: #393b40;
+    --jb-text: #dfe1e5;
+    --jb-muted: #868a91;
+    --jb-disabled: #6f737a;
+    --jb-link: #548af7;
+    --jb-hover: rgba(255, 255, 255, 0.08);
+    --jb-menu-bg: #2b2d30;
+    --jb-menu-sel: #2e436e;
+    --jb-pos: #6ea8fe;
+    --jb-mark-bg: rgba(246, 195, 67, 0.25);
+    --jb-btn-bg: #393b40;
+    --jb-btn-border: #4e5157;
+    --jb-btn-primary: #3574f0;
+    --jb-info-bg: #2d3b32;
+    --jb-info-border: #499c54;
+    --jb-info-text: #d6ead9;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --jb-pane-bg: #f7f8fa;
+      --jb-editor-bg: #ffffff;
+      --jb-dict-bg: #f2f4f7;
+      --jb-border: #dbdee3;
+      --jb-text: #1f2329;
+      --jb-muted: #6c727f;
+      --jb-disabled: #9da3ae;
+      --jb-link: #2468f2;
+      --jb-hover: rgba(0, 0, 0, 0.06);
+      --jb-menu-bg: #ffffff;
+      --jb-menu-sel: #e7effd;
+      --jb-pos: #1a56db;
+      --jb-mark-bg: rgba(246, 195, 67, 0.35);
+      --jb-btn-bg: #ffffff;
+      --jb-btn-border: #c9cdd4;
+      --jb-btn-primary: #2468f2;
+      --jb-info-bg: #edf7ed;
+      --jb-info-border: #499c54;
+      --jb-info-text: #1e4620;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(134, 138, 145, 0.32); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(134, 138, 145, 0.55); }
+
+  html, body {
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    font-size: 14px;
+    color: var(--jb-text);
+    background: var(--jb-pane-bg);
+    user-select: none;
+  }
+
+  .root {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    position: relative;
+  }
+
+  /* ---- topPanel ---- */
+  .top-panel {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--jb-border);
+    background: var(--jb-pane-bg);
+    flex-shrink: 0;
+  }
+  .top-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 5px 0 8px;
+    min-width: 0;
+  }
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 6px 0 5px;
+    min-width: 0;
+  }
+  .top-right-left {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin-right: auto;
+    min-width: 0;
+  }
+  .lang-link {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: var(--jb-text);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 3px 16px 3px 5px;
+    cursor: pointer;
+    outline: none;
+    max-width: 140px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M11.5 6.5L8 10L4.5 6.5' stroke='%23868a91' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 2px center;
+  }
+  .lang-link:hover { background-color: var(--jb-hover); }
+  .lang-link option { background: var(--jb-menu-bg); color: var(--jb-text); }
+
+  .detected-label {
+    font-size: 12px;
+    color: var(--jb-disabled);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lightning {
+    display: none;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    opacity: 0.7;
+  }
+  .lightning.show { display: inline-flex; align-items: center; justify-content: center; }
+
+  .sep {
+    width: 1px;
+    height: 14px;
+    margin: 0 2px;
+    background: var(--jb-border);
+    flex-shrink: 0;
+  }
+
+  .action-btn {
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: #afb1b3;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .action-btn:hover:not(:disabled) { background: var(--jb-hover); color: var(--jb-text); }
+  .action-btn:disabled { opacity: 0.35; cursor: default; }
+  .action-btn.active { background: rgba(84, 138, 247, 0.2); color: var(--jb-link); }
+  .action-btn svg { width: 16px; height: 16px; display: block; }
+
+  /* ---- centerPanel: 50/50 split ---- */
+  .center-panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    flex: 1 1 180px;
+    min-height: 140px;
+    background: var(--jb-editor-bg);
+    overflow: hidden;
+  }
+  .left-panel, .right-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--jb-editor-bg);
+  }
+  .right-panel {
+    border-left: 1px solid var(--jb-border);
+    background: var(--jb-pane-bg);
+  }
+  .input-area {
+    flex: 1;
+    width: 100%;
+    border: none;
+    outline: none;
+    resize: none;
+    background: var(--jb-editor-bg);
+    color: var(--jb-text);
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+    padding: 10px;
+    overflow-y: auto;
+    user-select: text;
+  }
+  .input-area::placeholder { color: var(--jb-disabled); }
+
+  .right-card-area {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--jb-pane-bg);
+  }
+  .trans-area {
+    flex: 1;
+    width: 100%;
+    padding: 10px;
+    overflow-y: auto;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+    background: var(--jb-pane-bg);
+  }
+
+  /* ---- error card ---- */
+  .error-card {
+    display: none;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 16px;
+    text-align: center;
+    background: var(--jb-pane-bg);
+  }
+  .error-card.show { display: flex; }
+  .error-title {
+    font-size: 18px;
+    font-weight: 500;
+    margin-top: 8px;
+    color: var(--jb-text);
+  }
+  .error-msg {
+    font-size: 12px;
+    color: var(--jb-disabled);
+    margin: 4px 0 12px;
+    max-width: 100%;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+    user-select: text;
+  }
+  .error-btns {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .jb-btn {
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--jb-text);
+    background: var(--jb-btn-bg);
+    border: 1px solid var(--jb-btn-border);
+    border-radius: 4px;
+    padding: 4px 12px;
+    cursor: pointer;
+  }
+  .jb-btn:hover { filter: brightness(1.08); }
+  .jb-btn.primary {
+    background: var(--jb-btn-primary);
+    border-color: var(--jb-btn-primary);
+    color: #fff;
+  }
+
+  /* ---- Pane toolbars ---- */
+  .pane-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px 6px 10px;
+    min-height: 34px;
+    flex-shrink: 0;
+  }
+  .transliteration {
+    flex: 1;
+    font-size: 12px;
+    color: var(--jb-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+  }
+  .replace-wrap {
+    display: none;
+    align-items: center;
+    gap: 3px;
+  }
+  .replace-wrap.show { display: inline-flex; }
+  .replace-select {
+    font-family: inherit;
+    font-size: 11px;
+    color: var(--jb-muted);
+    background: var(--jb-editor-bg);
+    border: 1px solid var(--jb-border);
+    border-radius: 4px;
+    padding: 2px 4px;
+    outline: none;
+    cursor: pointer;
+    max-width: 100px;
+  }
+
+  /* ---- bottomPanel ---- */
+  .bottom-panel {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 10px;
+    border-top: 1px solid var(--jb-border);
+    background: var(--jb-pane-bg);
+    min-height: 30px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .spell-comp {
+    display: none;
+    color: var(--jb-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .spell-comp.show { display: inline; }
+  .spell-comp a {
+    color: var(--jb-link);
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .spell-comp a:hover { text-decoration: underline; }
+
+  .fix-lang-comp {
+    display: none;
+    color: var(--jb-muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .fix-lang-comp.show { display: inline; }
+  .fix-lang-comp a {
+    color: var(--jb-link);
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .fix-lang-comp a:hover { text-decoration: underline; }
+
+  .progress-icon {
+    display: none;
+    width: 13px;
+    height: 13px;
+    border: 2px solid var(--jb-border);
+    border-top-color: var(--jb-link);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+  .progress-icon.show { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .spacer { flex: 1; }
+  .expand-btn {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    border: none;
+    background: transparent;
+    color: var(--jb-text);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .expand-btn.show { display: inline-flex; }
+  .expand-btn:hover { background: var(--jb-hover); }
+  .expand-btn svg { width: 13px; height: 13px; }
+
+  /* ---- dictViewerPanel ---- */
+  .dict-panel {
+    display: none;
+    max-height: 220px;
+    overflow-y: auto;
+    border-top: 1px solid var(--jb-border);
+    background: var(--jb-dict-bg);
+    padding: 10px 12px;
+    user-select: text;
+    flex-shrink: 0;
+  }
+  .dict-panel.open { display: block; }
+  .dict-section { margin-bottom: 10px; }
+  .dict-section:last-child { margin-bottom: 0; }
+  .dict-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--jb-muted);
+    margin-bottom: 4px;
+  }
+  .dict-row {
+    font-size: 13px;
+    line-height: 1.55;
+    display: flex;
+    gap: 8px;
+  }
+  .dict-pos {
+    flex: 0 0 42px;
+    color: var(--jb-pos);
+    font-style: italic;
+    font-weight: 600;
+  }
+  .dict-term {
+    color: var(--jb-text);
+    cursor: pointer;
+  }
+  .dict-term:hover { color: var(--jb-link); text-decoration: underline; }
+  .dict-back { color: var(--jb-muted); font-size: 12px; margin-left: 6px; }
+  .ex-item {
+    font-size: 12.5px;
+    line-height: 1.5;
+    padding: 2px 0 2px 8px;
+    border-left: 2px solid var(--jb-border);
+    margin-bottom: 4px;
+  }
+  .ex-tgt { color: var(--jb-muted); font-size: 12px; }
+  mark { background: var(--jb-mark-bg); color: inherit; border-radius: 2px; padding: 0 2px; }
+  .alt-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .alt-item {
+    font-size: 12px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--jb-editor-bg);
+    border: 1px solid var(--jb-border);
+    cursor: pointer;
+  }
+  .alt-item:hover { border-color: var(--jb-link); color: var(--jb-link); }
+
+  /* ---- Popovers (history, engine menu, context menu, copied balloon) ---- */
+  .popover {
+    display: none;
+    position: fixed;
+    background: var(--jb-menu-bg);
+    border: 1px solid var(--jb-border);
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+    z-index: 50;
+    padding: 4px;
+  }
+  .popover.open { display: block; }
+  .history-pop { width: 300px; max-height: 220px; overflow-y: auto; }
+  .engine-pop { width: 170px; }
+  .ctx-pop { width: 150px; }
+  .pop-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--jb-text);
+    cursor: pointer;
+  }
+  .pop-item:hover:not(.disabled) { background: var(--jb-menu-sel); }
+  .pop-item.disabled { color: var(--jb-disabled); cursor: default; }
+  .history-row {
+    display: flex;
+    flex-direction: column;
+    padding: 5px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    gap: 1px;
+  }
+  .history-row:hover { background: var(--jb-menu-sel); }
+  .history-orig {
+    font-size: 12.5px;
+    color: var(--jb-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .history-meta {
+    font-size: 11px;
+    color: var(--jb-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .history-empty {
+    padding: 12px;
+    font-size: 12px;
+    color: var(--jb-muted);
+    text-align: center;
+  }
+  .copied-balloon {
+    display: none;
+    position: fixed;
+    padding: 4px 10px;
+    border-radius: 5px;
+    background: var(--jb-info-bg);
+    border: 1px solid var(--jb-info-border);
+    color: var(--jb-info-text);
+    font-size: 11.5px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    z-index: 80;
+    pointer-events: none;
+  }
+  .copied-balloon.show { display: block; }
+</style>
+</head>
+<body>
+<div class="root">
+  <!-- topPanel -->
+  <div class="top-panel">
+    <div class="top-left">
+      <select id="srcLang" class="lang-link" title="源语言 (Alt+S)"></select>
+      <span id="detectedLabel" class="detected-label"></span>
+    </div>
+
+    <!-- Swap languages -->
+    <button id="swapBtn" class="action-btn" title="互换语言 (Alt+Shift+S)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.5 5.5h11M10.5 2.8l3 2.7-3 2.7"/>
+        <path d="M13.5 10.5h-11M5.5 7.8l-3 2.7 3 2.7"/>
+      </svg>
+    </button>
+
+    <div class="top-right">
+      <div class="top-right-left">
+        <select id="tgtLang" class="lang-link" title="目标语言 (Alt+T)"></select>
+        <!-- Auto target language indicator -->
+        <span id="lightningLabel" class="lightning" title="目标语言由插件自动决定">
+          <svg viewBox="0 0 16 16" fill="currentColor" opacity="0.72">
+            <path d="M9.2 1.8L3.6 9h4.1l-.9 5.2L12.4 7H8.3l.9-5.2z"/>
+          </svg>
+        </span>
+      </div>
+      <!-- Engine / Settings menu button -->
+      <button id="engineBtn" class="action-btn" title="切换翻译引擎">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="8" r="2.2"/>
+          <path d="M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9"/>
+        </svg>
+      </button>
+      <div class="sep"></div>
+      <!-- Pin button (Alt+P) -->
+      <button id="pinBtn" class="action-btn" title="固定窗口 (Alt+P)">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9.5 2.5l4 4-1.5 1.5-1.5-.5-2.5 2.5.5 2L7 13.5l-2-2-2.5 2.5 2.5-2.5-2-2L4.5 8l2 .5 2.5-2.5-.5-1.5L10 3z"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- centerPanel (50/50 split) -->
+  <div class="center-panel">
+    <div class="left-panel">
+      <textarea id="inputArea" class="input-area" placeholder="在此输入需要翻译的文本…"></textarea>
+      <div class="pane-toolbar">
+        <span id="srcTranslit" class="transliteration"></span>
+        <!-- Clear (AllIcons.Actions.GC) -->
+        <button id="clearBtn" class="action-btn" title="清除文本 (Ctrl+Shift+Backspace)" disabled>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>
+          </svg>
+        </button>
+        <!-- History (AllIcons.Vcs.History) -->
+        <button id="historyBtn" class="action-btn" title="历史记录 (Ctrl+H)">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="8" cy="8" r="5.5"/>
+            <path d="M8 5v3.2l2.2 1.3"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="right-panel">
+      <div class="right-card-area">
+        <div id="transArea" class="trans-area"></div>
+        <!-- Error state card -->
+        <div id="errorCard" class="error-card">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#e05d5d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9.5"/>
+            <path d="M12 7.5v5.5M12 16.5h.01"/>
+          </svg>
+          <div class="error-title">翻译失败</div>
+          <div id="errorMsg" class="error-msg"></div>
+          <div class="error-btns">
+            <button id="retryBtn" class="jb-btn">重试</button>
+            <button id="switchEngineErrBtn" class="jb-btn">切换翻译引擎</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pane-toolbar">
+        <span id="tgtTranslit" class="transliteration"></span>
+        <span id="replaceWrap" class="replace-wrap">
+          <select id="replaceVariant" class="replace-select" title="选择替换命名格式"></select>
+          <button id="replaceBtn" class="jb-btn primary" style="padding:2px 8px;font-size:11px;">替换</button>
+        </span>
+        <!-- Copy -->
+        <button id="copyBtn" class="action-btn" title="复制译文 (Ctrl+Shift+C)" disabled>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5.5" y="5.5" width="7.5" height="8" rx="1.2"/>
+            <path d="M10.5 5.5V4a1.2 1.2 0 0 0-1.2-1.2H4A1.2 1.2 0 0 0 2.8 4v6.3A1.2 1.2 0 0 0 4 11.5h1.5"/>
+          </svg>
+        </button>
+        <!-- Star / favorite -->
+        <button id="starBtn" class="action-btn" title="收藏到生词本 (Ctrl+F)" disabled>
+          <svg id="starSvg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path d="M8 1.9l1.85 3.75 4.15.6-3 2.93.71 4.12L8 11.35l-3.71 1.95.71-4.12-3-2.93 4.15-.6L8 1.9z" stroke="#ced0d6" stroke-width="1.25" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- bottomPanel -->
+  <div class="bottom-panel">
+    <span id="spellComp" class="spell-comp">您是不是要找：<a id="spellLink"></a></span>
+    <span id="fixLangComp" class="fix-lang-comp">源语言似乎是 <a id="fixLangLink"></a></span>
+    <div id="progressIcon" class="progress-icon"></div>
+    <div class="spacer"></div>
+    <button id="expandBtn" class="expand-btn">
+      <span id="expandText">更多释义</span>
+      <svg id="expandIcon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none">
+        <path d="M13 6L8 11L3 6" stroke="#868a91" stroke-width="2"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- dictViewerPanel -->
+  <div id="dictPanel" class="dict-panel"></div>
+</div>
+
+<!-- Popovers -->
+<div id="historyPop" class="popover history-pop"></div>
+<div id="enginePop" class="popover engine-pop"></div>
+<div id="ctxPop" class="popover ctx-pop"></div>
+<div id="copiedBalloon" class="copied-balloon">译文已复制</div>
+
+<script>
+  const srcLang = document.getElementById('srcLang');
+  const tgtLang = document.getElementById('tgtLang');
+  const detectedLabel = document.getElementById('detectedLabel');
+  const lightningLabel = document.getElementById('lightningLabel');
+  const swapBtn = document.getElementById('swapBtn');
+  const engineBtn = document.getElementById('engineBtn');
+  const pinBtn = document.getElementById('pinBtn');
+  const inputArea = document.getElementById('inputArea');
+  const transArea = document.getElementById('transArea');
+  const errorCard = document.getElementById('errorCard');
+  const errorMsg = document.getElementById('errorMsg');
+  const retryBtn = document.getElementById('retryBtn');
+  const switchEngineErrBtn = document.getElementById('switchEngineErrBtn');
+  const srcTranslit = document.getElementById('srcTranslit');
+  const tgtTranslit = document.getElementById('tgtTranslit');
+  const clearBtn = document.getElementById('clearBtn');
+  const historyBtn = document.getElementById('historyBtn');
+  const copyBtn = document.getElementById('copyBtn');
+  const starBtn = document.getElementById('starBtn');
+  const starSvg = document.getElementById('starSvg');
+  const replaceWrap = document.getElementById('replaceWrap');
+  const replaceVariant = document.getElementById('replaceVariant');
+  const replaceBtn = document.getElementById('replaceBtn');
+  const spellComp = document.getElementById('spellComp');
+  const spellLink = document.getElementById('spellLink');
+  const fixLangComp = document.getElementById('fixLangComp');
+  const fixLangLink = document.getElementById('fixLangLink');
+  const progressIcon = document.getElementById('progressIcon');
+  const expandBtn = document.getElementById('expandBtn');
+  const expandText = document.getElementById('expandText');
+  const expandIcon = document.getElementById('expandIcon');
+  const dictPanel = document.getElementById('dictPanel');
+  const historyPop = document.getElementById('historyPop');
+  const enginePop = document.getElementById('enginePop');
+  const ctxPop = document.getElementById('ctxPop');
+  const copiedBalloon = document.getElementById('copiedBalloon');
+
+  const STAR_OFF = '<path d="M8 1.9l1.85 3.75 4.15.6-3 2.93.71 4.12L8 11.35l-3.71 1.95.71-4.12-3-2.93 4.15-.6L8 1.9z" stroke="#ced0d6" stroke-width="1.25" stroke-linejoin="round"/>';
+  const STAR_ON = '<path d="M8 1.9l1.85 3.75 4.15.6-3 2.93.71 4.12L8 11.35l-3.71 1.95.71-4.12-3-2.93 4.15-.6L8 1.9z" fill="#548af7" fill-opacity="0.8" stroke="#548af7" stroke-width="1.25" stroke-linejoin="round"/>';
+
+  let engines = [];
+  let langs = [];
+  let langMap = {};
+  let currentEngine = 'baidu';
+  let historyList = [];
+  let lastResult = null;
+  let canReplace = false;
+  let optionsFilled = false;
+  let collapseDictPref = false;
+  let hasDictContent = false;
+  let isPinned = false;
+  let hasUserSetTargetLang = false;
+  let ignoreInputEvent = false;
+  let reqSeq = 0;
+  let debounceTimer = null;
+  let balloonTimer = null;
+  let suggestedFixLang = null;
+
+  function send(obj) {
+    if (window.openidea && typeof window.openidea.postMessage === 'function') {
+      window.openidea.postMessage(JSON.stringify(obj));
+    }
+  }
+
+  function closeAllPopovers() {
+    historyPop.classList.remove('open');
+    enginePop.classList.remove('open');
+    ctxPop.classList.remove('open');
+  }
+
+  function showCopiedBalloon(anchorEl) {
+    const r = anchorEl.getBoundingClientRect();
+    copiedBalloon.style.left = `${Math.max(8, Math.min(window.innerWidth - 96, r.left + r.width / 2 - 38))}px`;
+    copiedBalloon.style.top = `${Math.max(6, r.top - 30)}px`;
+    copiedBalloon.classList.add('show');
+    clearTimeout(balloonTimer);
+    balloonTimer = setTimeout(() => copiedBalloon.classList.remove('show'), 2000);
+  }
+
+  function fillOptions(engList, langList) {
+    if (optionsFilled) return;
+    engines = engList || [];
+    langs = langList || [];
+    langMap = {};
+    srcLang.innerHTML = '';
+    tgtLang.innerHTML = '';
+    for (const l of langs) {
+      langMap[l.code] = l.label;
+      const o1 = document.createElement('option');
+      o1.value = l.code; o1.textContent = l.label;
+      srcLang.appendChild(o1);
+      if (l.code !== 'auto') {
+        const o2 = document.createElement('option');
+        o2.value = l.code; o2.textContent = l.label;
+        tgtLang.appendChild(o2);
+      }
+    }
+    optionsFilled = true;
+  }
+
+  function updateLightning() {
+    lightningLabel.classList.toggle('show', !hasUserSetTargetLang);
+  }
+
+  function updateDictVisibility() {
+    if (!hasDictContent) {
+      expandBtn.classList.remove('show');
+      dictPanel.classList.remove('open');
+      return;
+    }
+    expandBtn.classList.add('show');
+    const open = !collapseDictPref;
+    dictPanel.classList.toggle('open', open);
+    expandText.textContent = open ? '收起' : '更多释义';
+    expandIcon.innerHTML = open
+      ? '<path d="M13 10L8 5L3 10" stroke="#868a91" stroke-width="2"/>'
+      : '<path d="M13 6L8 11L3 6" stroke="#868a91" stroke-width="2"/>';
+  }
+
+  function showErrorCard(message) {
+    transArea.style.display = 'none';
+    errorCard.classList.add('show');
+    errorMsg.textContent = message || '';
+    errorMsg.title = message || '';
+    copyBtn.disabled = true;
+    starBtn.disabled = true;
+    replaceWrap.classList.remove('show');
+    swapBtn.disabled = false;
+  }
+
+  function showTranslationCard() {
+    errorCard.classList.remove('show');
+    transArea.style.display = 'block';
+  }
+
+  function fillVariants(variants) {
+    replaceVariant.innerHTML = '';
+    const list = Array.isArray(variants) ? variants : [];
+    for (const v of list) {
+      const opt = document.createElement('option');
+      opt.value = v.text;
+      opt.textContent = v.label === '原样文本' ? '原样' : v.label;
+      replaceVariant.appendChild(opt);
+    }
+    replaceWrap.classList.toggle('show', canReplace && list.length > 0 && !!lastResult);
+  }
+
+  function appendHighlighted(container, text, highlight) {
+    if (!highlight) { container.textContent = text; return; }
+    const idx = text.toLowerCase().indexOf(highlight.toLowerCase());
+    if (idx < 0) { container.textContent = text; return; }
+    container.appendChild(document.createTextNode(text.slice(0, idx)));
+    const m = document.createElement('mark');
+    m.textContent = text.slice(idx, idx + highlight.length);
+    container.appendChild(m);
+    container.appendChild(document.createTextNode(text.slice(idx + highlight.length)));
+  }
+
+  function doTranslateNow(overrideText, overrideSrc, overrideTgt) {
+    clearTimeout(debounceTimer);
+    const text = (overrideText !== undefined ? overrideText : inputArea.value).trim();
+    clearBtn.disabled = !inputArea.value.length;
+    if (!text) {
+      lastResult = null;
+      transArea.textContent = '';
+      srcTranslit.textContent = '';
+      tgtTranslit.textContent = '';
+      detectedLabel.textContent = '';
+      spellComp.classList.remove('show');
+      fixLangComp.classList.remove('show');
+      copyBtn.disabled = true;
+      starBtn.disabled = true;
+      hasDictContent = false;
+      updateDictVisibility();
+      showTranslationCard();
+      progressIcon.classList.remove('show');
+      send({ op: 'clear' });
+      return;
+    }
+    reqSeq += 1;
+    swapBtn.disabled = true;
+    showTranslationCard();
+    transArea.textContent = '...';
+    progressIcon.classList.add('show');
+    send({
+      op: 'translate',
+      seq: reqSeq,
+      text,
+      engine: currentEngine,
+      src: overrideSrc || srcLang.value,
+      tgt: overrideTgt || tgtLang.value,
+      userSetTarget: hasUserSetTargetLang
+    });
+  }
+
+  function requestTranslateDebounced() {
+    clearTimeout(debounceTimer);
+    if (!inputArea.value.trim()) {
+      doTranslateNow('');
+      return;
+    }
+    debounceTimer = setTimeout(() => doTranslateNow(), 500);
+  }
+
+  function setInputTextImmediate(text) {
+    ignoreInputEvent = true;
+    inputArea.value = text;
+    clearBtn.disabled = !text.length;
+    ignoreInputEvent = false;
+  }
+
+  function renderDict(r) {
+    dictPanel.innerHTML = '';
+    hasDictContent = false;
+
+    if (Array.isArray(r.dict) && r.dict.length > 0) {
+      hasDictContent = true;
+      const sec = document.createElement('div'); sec.className = 'dict-section';
+      const title = document.createElement('div'); title.className = 'dict-title'; title.textContent = '词典释义';
+      sec.appendChild(title);
+      for (const e of r.dict) {
+        const row = document.createElement('div'); row.className = 'dict-row';
+        const pos = document.createElement('span'); pos.className = 'dict-pos'; pos.textContent = e.pos || '-';
+        const body = document.createElement('span');
+        (e.terms || []).forEach((term, idx) => {
+          if (idx > 0) body.appendChild(document.createTextNode('；'));
+          const span = document.createElement('span');
+          span.className = 'dict-term';
+          span.textContent = term;
+          span.title = '点击翻译此词';
+          span.onclick = () => {
+            setInputTextImmediate(term);
+            doTranslateNow(term, r.target_lang, r.detected_lang && r.detected_lang !== 'auto' ? r.detected_lang : 'zh-CN');
+          };
+          body.appendChild(span);
+        });
+        if (Array.isArray(e.back_translations) && e.back_translations.length > 0) {
+          const back = document.createElement('span'); back.className = 'dict-back';
+          back.textContent = `(${e.back_translations.join(', ')})`;
+          body.appendChild(back);
+        }
+        row.appendChild(pos); row.appendChild(body);
+        sec.appendChild(row);
+      }
+      dictPanel.appendChild(sec);
+    }
+
+    if (Array.isArray(r.examples) && r.examples.length > 0) {
+      hasDictContent = true;
+      const sec = document.createElement('div'); sec.className = 'dict-section';
+      const title = document.createElement('div'); title.className = 'dict-title'; title.textContent = '例句';
+      sec.appendChild(title);
+      for (const ex of r.examples) {
+        const item = document.createElement('div'); item.className = 'ex-item';
+        const s = document.createElement('div');
+        appendHighlighted(s, ex.source || '', ex.highlight);
+        item.appendChild(s);
+        if (ex.target) {
+          const t = document.createElement('div'); t.className = 'ex-tgt'; t.textContent = ex.target;
+          item.appendChild(t);
+        }
+        sec.appendChild(item);
+      }
+      dictPanel.appendChild(sec);
+    }
+
+    if (Array.isArray(r.alternatives) && r.alternatives.length > 0) {
+      hasDictContent = true;
+      const sec = document.createElement('div'); sec.className = 'dict-section';
+      const title = document.createElement('div'); title.className = 'dict-title'; title.textContent = '其他译法';
+      sec.appendChild(title);
+      const list = document.createElement('div'); list.className = 'alt-list';
+      for (const alt of r.alternatives) {
+        const item = document.createElement('span'); item.className = 'alt-item'; item.textContent = alt;
+        item.onclick = () => { send({ op: 'copy', text: alt }); showCopiedBalloon(item); };
+        list.appendChild(item);
+      }
+      sec.appendChild(list);
+      dictPanel.appendChild(sec);
+    }
+
+    updateDictVisibility();
+  }
+
+  function renderState(data) {
+    if (typeof data.seq === 'number' && data.seq < reqSeq) {
+      return; // Ignore stale response
+    }
+    if (typeof data.seq === 'number') {
+      reqSeq = Math.max(reqSeq, data.seq);
+    }
+    fillOptions(data.engines, data.langs);
+    if (data.engine) currentEngine = data.engine;
+    if (data.src) srcLang.value = data.src;
+    if (data.tgt) tgtLang.value = data.tgt;
+    if (typeof data.hasUserSetTarget === 'boolean') hasUserSetTargetLang = data.hasUserSetTarget;
+    updateLightning();
+    if (typeof data.collapseDict === 'boolean') collapseDictPref = data.collapseDict;
+    if (typeof data.pin === 'boolean') {
+      isPinned = data.pin;
+      pinBtn.classList.toggle('active', isPinned);
+    }
+    if (Array.isArray(data.history)) historyList = data.history;
+    canReplace = !!data.canReplace;
+
+    if (data.syncText && typeof data.text === 'string' && inputArea.value !== data.text) {
+      setInputTextImmediate(data.text);
+    }
+    clearBtn.disabled = !inputArea.value.length;
+
+    if (data.loading) {
+      progressIcon.classList.add('show');
+      swapBtn.disabled = true;
+      showTranslationCard();
+      transArea.textContent = '...';
+      return;
+    }
+
+    progressIcon.classList.remove('show');
+    swapBtn.disabled = false;
+
+    if (data.error) {
+      lastResult = null;
+      showErrorCard(data.error);
+      spellComp.classList.remove('show');
+      fixLangComp.classList.remove('show');
+      hasDictContent = false;
+      updateDictVisibility();
+      return;
+    }
+
+    lastResult = data.result || null;
+    showTranslationCard();
+    if (!lastResult) {
+      transArea.textContent = '';
+      srcTranslit.textContent = '';
+      tgtTranslit.textContent = '';
+      detectedLabel.textContent = '';
+      spellComp.classList.remove('show');
+      fixLangComp.classList.remove('show');
+      copyBtn.disabled = true;
+      starBtn.disabled = true;
+      hasDictContent = false;
+      updateDictVisibility();
+      fillVariants([]);
+      return;
+    }
+
+    const r = lastResult;
+    transArea.textContent = r.translation || '';
+    const det = r.detected_lang && r.detected_lang !== 'auto' ? (langMap[r.detected_lang] || r.detected_lang) : '';
+    detectedLabel.textContent = srcLang.value === 'auto' && det ? det : '';
+    srcTranslit.textContent = r.src_transliteration || '';
+    tgtTranslit.textContent = r.tgt_transliteration || '';
+
+    if (r.spell_correction) {
+      spellLink.textContent = r.spell_correction;
+      spellComp.classList.add('show');
+    } else {
+      spellComp.classList.remove('show');
+    }
+
+    if (srcLang.value !== 'auto' && r.detected_lang && r.detected_lang !== 'auto' && r.detected_lang !== srcLang.value) {
+      suggestedFixLang = r.detected_lang;
+      fixLangLink.textContent = langMap[r.detected_lang] || r.detected_lang;
+      fixLangComp.classList.add('show');
+    } else {
+      suggestedFixLang = null;
+      fixLangComp.classList.remove('show');
+    }
+
+    copyBtn.disabled = !r.translation;
+    starBtn.disabled = !r.translation;
+    starSvg.innerHTML = data.isStarred ? STAR_ON : STAR_OFF;
+    renderDict(r);
+    fillVariants(data.variants || []);
+  }
+
+  function openEngineMenu(anchorEl, retranslateAfter) {
+    closeAllPopovers();
+    enginePop.innerHTML = '';
+    for (const e of engines) {
+      const item = document.createElement('div');
+      item.className = 'pop-item';
+      item.textContent = e.name;
+      if (e.id === currentEngine) {
+        const mark = document.createElement('span');
+        mark.textContent = '✓';
+        mark.style.color = 'var(--jb-link)';
+        item.appendChild(mark);
+      }
+      item.onclick = () => {
+        currentEngine = e.id;
+        enginePop.classList.remove('open');
+        send({ op: 'set-engine', engine: e.id });
+        if (retranslateAfter || inputArea.value.trim()) doTranslateNow();
+      };
+      enginePop.appendChild(item);
+    }
+    const r = anchorEl.getBoundingClientRect();
+    enginePop.style.left = `${Math.max(8, Math.min(window.innerWidth - 178, r.right - 170))}px`;
+    enginePop.style.top = `${Math.min(window.innerHeight - 200, r.bottom + 4)}px`;
+    enginePop.classList.add('open');
+  }
+
+  function openHistoryPopup() {
+    closeAllPopovers();
+    historyPop.innerHTML = '';
+    if (!historyList.length) {
+      historyPop.innerHTML = '<div class="history-empty">暂无历史记录</div>';
+    } else {
+      for (const h of historyList) {
+        const row = document.createElement('div');
+        row.className = 'history-row';
+        const orig = document.createElement('div');
+        orig.className = 'history-orig'; orig.textContent = h.original;
+        const meta = document.createElement('div');
+        meta.className = 'history-meta'; meta.textContent = `${h.translation}  ·  ${h.engine}`;
+        row.appendChild(orig); row.appendChild(meta);
+        row.onclick = () => {
+          historyPop.classList.remove('open');
+          setInputTextImmediate(h.original);
+          doTranslateNow(h.original);
+        };
+        historyPop.appendChild(row);
+      }
+    }
+    const r = historyBtn.getBoundingClientRect();
+    historyPop.classList.add('open');
+    const popH = historyPop.offsetHeight || 180;
+    historyPop.style.left = `${Math.max(8, r.left)}px`;
+    historyPop.style.top = `${Math.max(6, r.top - popH - 4)}px`;
+  }
+
+  function showTextContextMenu(e, targetEl, isEditable) {
+    e.preventDefault();
+    closeAllPopovers();
+    ctxPop.innerHTML = '';
+    const sel = isEditable
+      ? targetEl.value.slice(targetEl.selectionStart, targetEl.selectionEnd)
+      : (window.getSelection() ? window.getSelection().toString() : '');
+    const hasSel = !!sel && sel.trim().length > 0;
+
+    const addItem = (label, enabled, onClick) => {
+      const it = document.createElement('div');
+      it.className = 'pop-item' + (enabled ? '' : ' disabled');
+      it.textContent = label;
+      if (enabled) it.onclick = () => { ctxPop.classList.remove('open'); onClick(); };
+      ctxPop.appendChild(it);
+    };
+
+    addItem('复制', hasSel, () => { send({ op: 'copy', text: sel }); showCopiedBalloon(targetEl); });
+    if (isEditable) {
+      addItem('粘贴', true, async () => {
+        try {
+          const clip = await navigator.clipboard.readText();
+          if (clip) {
+            const s = targetEl.selectionStart, end = targetEl.selectionEnd;
+            targetEl.setRangeText(clip, s, end, 'end');
+            requestTranslateDebounced();
+          }
+        } catch (_) {}
+      });
+    }
+    addItem('翻译选中内容', hasSel, () => {
+      if (isEditable) {
+        setInputTextImmediate(sel);
+        doTranslateNow(sel);
+      } else if (lastResult) {
+        setInputTextImmediate(sel);
+        doTranslateNow(sel, lastResult.target_lang, lastResult.detected_lang && lastResult.detected_lang !== 'auto' ? lastResult.detected_lang : 'zh-CN');
+      }
+    });
+
+    ctxPop.style.left = `${Math.min(window.innerWidth - 158, e.clientX)}px`;
+    ctxPop.style.top = `${Math.min(window.innerHeight - 110, e.clientY)}px`;
+    ctxPop.classList.add('open');
+  }
+
+  // ---- Event wiring ----
+  inputArea.addEventListener('input', () => {
+    clearBtn.disabled = !inputArea.value.length;
+    if (!ignoreInputEvent) requestTranslateDebounced();
+  });
+  inputArea.addEventListener('contextmenu', (e) => showTextContextMenu(e, inputArea, true));
+  transArea.addEventListener('contextmenu', (e) => showTextContextMenu(e, transArea, false));
+
+  srcLang.addEventListener('change', () => doTranslateNow());
+  tgtLang.addEventListener('change', () => {
+    hasUserSetTargetLang = true;
+    updateLightning();
+    doTranslateNow();
+  });
+
+  swapBtn.onclick = () => {
+    const oldSrc = (lastResult && lastResult.detected_lang && lastResult.detected_lang !== 'auto') ? lastResult.detected_lang : srcLang.value;
+    const oldTgt = (lastResult && lastResult.target_lang) ? lastResult.target_lang : tgtLang.value;
+    if (oldSrc !== oldTgt) {
+      const nextText = lastResult ? (lastResult.translation || '') : inputArea.value;
+      srcLang.value = oldTgt === 'auto' ? 'auto' : oldTgt;
+      tgtLang.value = oldSrc === 'auto' ? (oldTgt === 'en' ? 'zh-CN' : 'en') : oldSrc;
+      hasUserSetTargetLang = true;
+      updateLightning();
+      detectedLabel.textContent = '';
+      setInputTextImmediate(nextText);
+      doTranslateNow(nextText);
+    }
+  };
+
+  engineBtn.onclick = (e) => { e.stopPropagation(); openEngineMenu(engineBtn, false); };
+  switchEngineErrBtn.onclick = (e) => { e.stopPropagation(); openEngineMenu(switchEngineErrBtn, true); };
+  retryBtn.onclick = () => doTranslateNow();
+
+  pinBtn.onclick = () => {
+    isPinned = !isPinned;
+    pinBtn.classList.toggle('active', isPinned);
+    send({ op: 'set-pin', pin: isPinned });
+  };
+
+  clearBtn.onclick = () => {
+    setInputTextImmediate('');
+    doTranslateNow('');
+    inputArea.focus();
+  };
+  historyBtn.onclick = (e) => { e.stopPropagation(); openHistoryPopup(); };
+
+  copyBtn.onclick = () => {
+    const sel = window.getSelection() ? window.getSelection().toString() : '';
+    const text = (sel && transArea.contains(window.getSelection().anchorNode)) ? sel : (lastResult && lastResult.translation);
+    if (!text) return;
+    send({ op: 'copy', text });
+    showCopiedBalloon(copyBtn);
+  };
+  starBtn.onclick = () => {
+    if (!lastResult) return;
+    send({ op: 'toggle-star' });
+  };
+  replaceBtn.onclick = () => {
+    const chosen = replaceVariant.value || (lastResult && lastResult.translation);
+    if (!chosen) return;
+    send({ op: 'replace', text: chosen });
+    if (window.openidea && window.openidea.dialog) window.openidea.dialog.close();
+  };
+  spellLink.onclick = () => {
+    const fixed = spellLink.textContent;
+    if (!fixed) return;
+    spellComp.classList.remove('show');
+    setInputTextImmediate(fixed);
+    doTranslateNow(fixed);
+  };
+  fixLangLink.onclick = () => {
+    if (!suggestedFixLang) return;
+    srcLang.value = suggestedFixLang;
+    fixLangComp.classList.remove('show');
+    doTranslateNow();
+  };
+  expandBtn.onclick = () => {
+    collapseDictPref = !collapseDictPref;
+    send({ op: 'set-collapse-dict', collapsed: collapseDictPref });
+    updateDictVisibility();
+  };
+
+  document.addEventListener('click', (e) => {
+    if (!historyPop.contains(e.target) && !historyBtn.contains(e.target)
+        && !enginePop.contains(e.target) && !engineBtn.contains(e.target) && !switchEngineErrBtn.contains(e.target)
+        && !ctxPop.contains(e.target)) {
+      closeAllPopovers();
+    }
+  });
+
+  // Dialog keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape') {
+      if (historyPop.classList.contains('open') || enginePop.classList.contains('open') || ctxPop.classList.contains('open')) {
+        e.preventDefault(); closeAllPopovers(); return;
+      }
+      if (window.openidea && window.openidea.dialog) window.openidea.dialog.close();
+    } else if (e.altKey && e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault(); if (!swapBtn.disabled) swapBtn.click();
+    } else if (e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault(); srcLang.focus();
+    } else if (e.altKey && !e.shiftKey && e.key.toLowerCase() === 't') {
+      e.preventDefault(); tgtLang.focus();
+    } else if (e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
+      e.preventDefault(); pinBtn.click();
+    } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault(); if (!starBtn.disabled) starBtn.click();
+    } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'h') {
+      e.preventDefault(); openHistoryPopup();
+    } else if (mod && e.shiftKey && (e.key === 'Backspace' || e.key === 'Delete')) {
+      e.preventDefault(); clearBtn.click();
+    } else if (mod && e.shiftKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault(); if (!copyBtn.disabled) copyBtn.click();
+    } else if (mod && e.key === 'ArrowUp') {
+      if (hasDictContent && !collapseDictPref) { e.preventDefault(); expandBtn.click(); }
+    } else if (mod && e.key === 'ArrowDown') {
+      if (hasDictContent && collapseDictPref) { e.preventDefault(); expandBtn.click(); }
+    } else if (mod && e.key === 'Enter') {
+      e.preventDefault(); doTranslateNow();
+    }
+  });
+
+  // Auto-close when clicking outside (unless pinned or interacting with native <select> popup)
+  let blurCloseTimer = null;
+  let selectGuardUntil = 0;
+
+  for (const sel of [srcLang, tgtLang, replaceVariant]) {
+    sel.addEventListener('pointerdown', () => { selectGuardUntil = Date.now() + 400; });
+    sel.addEventListener('change', () => { selectGuardUntil = 0; });
+  }
+
+  window.addEventListener('focus', () => {
+    if (blurCloseTimer) {
+      clearTimeout(blurCloseTimer);
+      blurCloseTimer = null;
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    if (isPinned || Date.now() < selectGuardUntil) return;
+    if (blurCloseTimer) clearTimeout(blurCloseTimer);
+    blurCloseTimer = setTimeout(() => {
+      blurCloseTimer = null;
+      if (!isPinned && !document.hasFocus()) {
+        if (window.openidea && window.openidea.dialog && typeof window.openidea.dialog.close === 'function') {
+          window.openidea.dialog.close();
+        }
+      }
+    }, 100);
+  });
+
+  if (window.openidea && typeof window.openidea.onMessage === 'function') {
+    window.openidea.onMessage((msg) => {
+      try {
+        const data = typeof msg === 'string' ? JSON.parse(msg) : msg;
+        if (data && data.op === 'state') renderState(data);
+      } catch (_) {}
+    });
+  }
+
+  send({ op: 'init' });
+  inputArea.focus();
+</script>
+</body>
+</html>

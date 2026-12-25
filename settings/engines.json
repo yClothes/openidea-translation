@@ -1,0 +1,70 @@
+{
+  "properties": {
+    "googleBaseUrl": {
+      "type": "string",
+      "title": "Google 翻译服务地址",
+      "description": "默认 https://translate-pa.googleapis.com，一般无需修改。",
+      "group": "Google 翻译",
+      "default": "https://translate-pa.googleapis.com"
+    },
+    "youdaoDomain": {
+      "type": "string",
+      "title": "有道翻译领域",
+      "description": "general（通用）、computers（计算机）、medicine（医学）、finance（金融）、game（游戏）。凭据放在私有目录 files/youdao.json。",
+      "group": "有道翻译",
+      "enum": ["general", "computers", "medicine", "finance", "game"],
+      "default": "general"
+    },
+    "azureRegion": {
+      "type": "string",
+      "title": "Azure Translator 区域（可选）",
+      "description": "全局资源可留空；区域资源请填写如 eastasia、eastus。Key 请填写在 Secret azure-translator-key。",
+      "group": "Microsoft Azure",
+      "default": ""
+    },
+    "deeplPlan": {
+      "type": "string",
+      "title": "DeepL 接口类型",
+      "description": "free 使用 api-free.deepl.com，pro 使用 api.deepl.com。Key 请填写在 Secret deepl-api-key。",
+      "group": "DeepL",
+      "enum": ["free", "pro"],
+      "default": "free"
+    },
+    "openaiPreset": {
+      "type": "string",
+      "title": "OpenAI 兼容服务商预设",
+      "description": "选择预设会自动使用对应默认地址与模型；选择 custom 则完全使用下方手动填写的地址。",
+      "group": "OpenAI 兼容",
+      "enum": ["openai", "deepseek", "qwen", "zhipu", "siliconflow", "gemini", "kimi", "doubao", "ollama", "azure-openai", "custom"],
+      "default": "openai"
+    },
+    "openaiEndpoint": {
+      "type": "string",
+      "title": "自定义接口地址",
+      "description": "当预设选 custom 或 azure-openai 时生效（例如 https://api.openai.com/v1、http://localhost:11434/v1 或 Azure 完整部署 URL）。",
+      "group": "OpenAI 兼容",
+      "default": "https://api.openai.com/v1"
+    },
+    "openaiModel": {
+      "type": "string",
+      "title": "模型名称（可选覆盖）",
+      "description": "留空则使用所选预设的默认模型（如 gpt-4o-mini、deepseek-chat、qwen-plus、gemini-2.0-flash）。",
+      "group": "OpenAI 兼容",
+      "default": ""
+    },
+    "openaiPrompt": {
+      "type": "string",
+      "title": "系统提示词（可选）",
+      "description": "留空使用内置专业代码/文本翻译提示词。可用占位符：{source}、{target}。",
+      "group": "OpenAI 兼容",
+      "default": ""
+    },
+    "openaiNeedAuth": {
+      "type": "boolean",
+      "title": "携带 API Key 请求头",
+      "description": "ollama 预设会自动免鉴权；云端服务商请开启并填写 Secret openai-api-key。",
+      "group": "OpenAI 兼容",
+      "default": true
+    }
+  }
+}

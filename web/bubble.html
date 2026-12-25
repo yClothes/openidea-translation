@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    user-select: none;
+  }
+  #wrap {
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    padding: 8px 12px 0 0;
+  }
+  #bubble {
+    max-width: 340px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: rgba(34, 37, 43, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #eef0f4;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    opacity: 0;
+    transform: translateY(-6px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  #bubble.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #8ab4f8;
+    font-weight: 600;
+  }
+  .orig {
+    color: #b5bcc8;
+    font-weight: 400;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .trans {
+    font-size: 13px;
+    line-height: 1.4;
+    color: #ffffff;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .phonetic {
+    font-size: 11px;
+    color: #9aa3b2;
+  }
+</style>
+</head>
+<body>
+  <div id="wrap">
+    <div id="bubble">
+      <div class="meta">
+        <span id="engine">Translation</span>
+        <span id="orig" class="orig"></span>
+      </div>
+      <div id="trans" class="trans"></div>
+      <div id="phonetic" class="phonetic" style="display:none;"></div>
+    </div>
+  </div>
+<script>
+  const bubble = document.getElementById('bubble');
+  const engine = document.getElementById('engine');
+  const orig = document.getElementById('orig');
+  const trans = document.getElementById('trans');
+  const phonetic = document.getElementById('phonetic');
+  let timer = null;
+
+  if (window.openidea && typeof window.openidea.onMessage === 'function') {
+    window.openidea.onMessage((msg) => {
+      try {
+        const d = typeof msg === 'string' ? JSON.parse(msg) : msg;
+        if (!d || !d.translation) return;
+        engine.textContent = d.engine || 'Translation';
+        orig.textContent = d.original ? `· ${d.original}` : '';
+        trans.textContent = d.translation;
+        if (d.phonetic) {
+          phonetic.style.display = 'block';
+          phonetic.textContent = `/${d.phonetic}/`;
+        } else {
+          phonetic.style.display = 'none';
+        }
+        bubble.classList.add('show');
+        clearTimeout(timer);
+        timer = setTimeout(() => bubble.classList.remove('show'), d.durationMs || 4200);
+      } catch (_) {}
+    });
+  }
+</script>
+</body>
+</html>

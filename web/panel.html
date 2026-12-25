@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  :root {
+    --bg: #1e1f22;
+    --surface: #2b2d30;
+    --surface-2: #313438;
+    --border: #3e4249;
+    --text: #e6e8ec;
+    --muted: #9aa3b2;
+    --accent: #3574f0;
+    --good: #4fd18b;
+    --err: #ff6b6b;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --surface-2: #f0f2f5;
+      --border: #d8dce3;
+      --text: #1f2329;
+      --muted: #646a73;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(134, 138, 145, 0.35); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(134, 138, 145, 0.55); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    font-size: 12px;
+    color: var(--text);
+    background: var(--bg);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    padding: 0 8px;
+    gap: 2px;
+  }
+  .tab {
+    padding: 8px 10px;
+    cursor: pointer;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    font-weight: 500;
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .pane {
+    display: none;
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pane.active { display: flex; }
+  .row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  .lang-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 5px; }
+  .lang-row select { width: 100%; min-width: 0; }
+  .engine-row { display: flex; align-items: center; gap: 6px; }
+  .engine-row select { flex: 1; min-width: 0; }
+  select, input[type="text"], button, textarea {
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 7px;
+    outline: none;
+  }
+  button { cursor: pointer; }
+  button:hover { background: var(--surface-2); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--err); }
+  textarea { width: 100%; min-height: 86px; resize: vertical; line-height: 1.5; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .flashcard {
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 12px;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    text-align: center;
+  }
+  .flashcard.show { display: flex; }
+  .fc-word { font-size: 16px; font-weight: 700; }
+  .fc-ans { font-size: 13px; color: var(--good); }
+  .result-text { font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; user-select: text; }
+  .meta { color: var(--muted); font-size: 11px; }
+  .err { color: var(--err); font-size: 12px; }
+  .toast { color: var(--good); font-size: 11px; min-height: 15px; }
+  .item-orig { font-weight: 600; word-break: break-word; }
+  .item-trans { color: var(--text); word-break: break-word; }
+  .spacer { flex: 1; }
+  .note-input { flex: 1; }
+  .dict-pos { color: var(--accent); font-weight: 600; margin-right: 6px; }
+  .import-box { display: none; flex-direction: column; gap: 6px; }
+  .import-box.show { display: flex; }
+</style>
+</head>
+<body>
+  <div class="tabs">
+    <div class="tab active" data-tab="translate">翻译</div>
+    <div class="tab" data-tab="history">历史</div>
+    <div class="tab" data-tab="wordbook">生词本</div>
+  </div>
+
+  <div id="pane-translate" class="pane active">
+    <div class="lang-row">
+      <select id="srcSelect"></select>
+      <span style="color:var(--muted);">→</span>
+      <select id="tgtSelect"></select>
+    </div>
+    <div class="engine-row">
+      <span class="meta">引擎</span>
+      <select id="engineSelect"></select>
+    </div>
+    <textarea id="sourceInput" placeholder="输入文本，按 Ctrl+Enter 翻译…"></textarea>
+    <div class="row">
+      <button id="translateBtn" class="primary">翻译</button>
+      <button id="copyBtn">复制译文</button>
+      <button id="bookmarkBtn">★ 收藏</button>
+      <span id="toast" class="toast"></span>
+    </div>
+    <div id="resultCard" class="card">
+      <div class="meta">等待翻译…</div>
+    </div>
+  </div>
+
+  <div id="pane-history" class="pane">
+    <div class="row">
+      <span id="historyCount" class="meta">共 0 条</span>
+      <div class="spacer"></div>
+      <button id="clearHistoryBtn" class="danger">清空历史</button>
+    </div>
+    <div id="historyList" style="display:flex;flex-direction:column;gap:6px;"></div>
+  </div>
+
+  <div id="pane-wordbook" class="pane">
+    <div class="row">
+      <input id="wbSearch" type="text" placeholder="搜索生词/译文/备注…" style="flex:1;" />
+      <select id="wbSort" title="排序方式">
+        <option value="time">最新</option>
+        <option value="alpha">A-Z</option>
+        <option value="lang">按语言</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="fcToggleBtn">抽认卡复习</button>
+      <button id="wbExportMdBtn">导出 MD</button>
+      <button id="wbExportJsonBtn">导出 JSON</button>
+      <button id="wbImportToggleBtn">导入 JSON</button>
+    </div>
+    <div id="importBox" class="import-box card">
+      <textarea id="importInput" placeholder="粘贴导出的生词本 JSON 数组…"></textarea>
+      <div class="row">
+        <span class="meta">自动按原词去重合并</span>
+        <div class="spacer"></div>
+        <button id="importCancelBtn">取消</button>
+        <button id="importConfirmBtn" class="primary">导入</button>
+      </div>
+    </div>
+    <div id="flashcard" class="flashcard">
+      <div id="fcWord" class="fc-word"></div>
+      <div id="fcAns" class="fc-ans" style="display:none;"></div>
+      <div class="row" style="justify-content:center;">
+        <button id="fcRevealBtn">显示释义</button>
+        <button id="fcNextBtn" class="primary">下一个</button>
+      </div>
+    </div>
+    <div id="wbList" style="display:flex;flex-direction:column;gap:6px;"></div>
+  </div>
+
+<script>
+  const tabs = document.querySelectorAll('.tab');
+  const panes = {
+    translate: document.getElementById('pane-translate'),
+    history: document.getElementById('pane-history'),
+    wordbook: document.getElementById('pane-wordbook')
+  };
+  const srcSelect = document.getElementById('srcSelect');
+  const tgtSelect = document.getElementById('tgtSelect');
+  const engineSelect = document.getElementById('engineSelect');
+  const sourceInput = document.getElementById('sourceInput');
+  const translateBtn = document.getElementById('translateBtn');
+  const copyBtn = document.getElementById('copyBtn');
+  const bookmarkBtn = document.getElementById('bookmarkBtn');
+  const resultCard = document.getElementById('resultCard');
+  const toast = document.getElementById('toast');
+  const historyList = document.getElementById('historyList');
+  const historyCount = document.getElementById('historyCount');
+  const wbSearch = document.getElementById('wbSearch');
+  const wbSort = document.getElementById('wbSort');
+  const wbList = document.getElementById('wbList');
+  const importBox = document.getElementById('importBox');
+  const importInput = document.getElementById('importInput');
+  const flashcard = document.getElementById('flashcard');
+  const fcWord = document.getElementById('fcWord');
+  const fcAns = document.getElementById('fcAns');
+
+  let state = { history: [], wordbook: [], result: null };
+  let optionsFilled = false;
+  let toastTimer = null;
+  let fcCurrent = null;
+
+  function send(obj) {
+    if (window.openidea && typeof window.openidea.postMessage === 'function') {
+      window.openidea.postMessage(JSON.stringify(obj));
+    }
+  }
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.textContent = ''; }, 2200);
+  }
+
+  function switchTab(name) {
+    tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    Object.entries(panes).forEach(([k, el]) => el.classList.toggle('active', k === name));
+  }
+
+  tabs.forEach(t => { t.onclick = () => switchTab(t.dataset.tab); });
+
+  function fillOptions(engines, langs) {
+    if (optionsFilled) return;
+    engineSelect.innerHTML = '';
+    for (const e of (engines || [])) {
+      const o = document.createElement('option');
+      o.value = e.id; o.textContent = e.name;
+      engineSelect.appendChild(o);
+    }
+    srcSelect.innerHTML = ''; tgtSelect.innerHTML = '';
+    for (const l of (langs || [])) {
+      const o1 = document.createElement('option');
+      o1.value = l.code; o1.textContent = l.label;
+      srcSelect.appendChild(o1);
+      if (l.code !== 'auto') {
+        const o2 = document.createElement('option');
+        o2.value = l.code; o2.textContent = l.label;
+        tgtSelect.appendChild(o2);
+      }
+    }
+    optionsFilled = true;
+  }
+
+  function doTranslate() {
+    const text = sourceInput.value.trim();
+    if (!text) return;
+    resultCard.innerHTML = '<div class="meta">正在翻译…</div>';
+    send({ op: 'panel-translate', text, engine: engineSelect.value, src: srcSelect.value, tgt: tgtSelect.value });
+  }
+
+  function renderResult(data) {
+    resultCard.innerHTML = '';
+    if (data.error) {
+      const e = document.createElement('div'); e.className = 'err'; e.textContent = data.error;
+      resultCard.appendChild(e); return;
+    }
+    if (data.loading) {
+      resultCard.innerHTML = '<div class="meta">正在翻译…</div>'; return;
+    }
+    const r = data.result;
+    if (!r) {
+      resultCard.innerHTML = '<div class="meta">输入文本后点击翻译…</div>'; return;
+    }
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.textContent = `${r.engine} · ${r.detected_lang || r.src_lang} → ${r.target_lang}${r.from_cache ? '（缓存）' : ''}`;
+    resultCard.appendChild(meta);
+    if (r.src_transliteration) {
+      const p = document.createElement('div'); p.className = 'meta'; p.textContent = `/${r.src_transliteration}/`;
+      resultCard.appendChild(p);
+    }
+    const txt = document.createElement('div'); txt.className = 'result-text'; txt.textContent = r.translation;
+    resultCard.appendChild(txt);
+    if (Array.isArray(r.dict) && r.dict.length > 0) {
+      for (const d of r.dict) {
+        const line = document.createElement('div');
+        const pos = document.createElement('span'); pos.className = 'dict-pos'; pos.textContent = d.pos || '-';
+        line.appendChild(pos);
+        line.appendChild(document.createTextNode((d.terms || []).join('；')));
+        resultCard.appendChild(line);
+      }
+    }
+    if (Array.isArray(r.examples) && r.examples.length > 0) {
+      for (const ex of r.examples.slice(0, 3)) {
+        const line = document.createElement('div'); line.className = 'meta';
+        line.textContent = `• ${ex.source}${ex.target ? ' — ' + ex.target : ''}`;
+        resultCard.appendChild(line);
+      }
+    }
+  }
+
+  function renderHistory() {
+    const items = state.history || [];
+    historyCount.textContent = `共 ${items.length} 条`;
+    historyList.innerHTML = '';
+    if (!items.length) {
+      historyList.innerHTML = '<div class="meta">暂无历史记录</div>'; return;
+    }
+    for (const h of items) {
+      const card = document.createElement('div'); card.className = 'card';
+      const orig = document.createElement('div'); orig.className = 'item-orig'; orig.textContent = h.original;
+      const trans = document.createElement('div'); trans.className = 'item-trans'; trans.textContent = h.translation;
+      const meta = document.createElement('div'); meta.className = 'meta row';
+      meta.textContent = `${h.engine} · ${h.src_lang} → ${h.target_lang}`;
+      const spacer = document.createElement('span'); spacer.className = 'spacer';
+      const copyB = document.createElement('button'); copyB.textContent = '复制';
+      copyB.onclick = () => { send({ op: 'copy', text: h.translation }); showToast('已复制'); };
+      const useB = document.createElement('button'); useB.textContent = '重译';
+      useB.onclick = () => { sourceInput.value = h.original; switchTab('translate'); doTranslate(); };
+      meta.appendChild(spacer); meta.appendChild(copyB); meta.appendChild(useB);
+      card.appendChild(orig); card.appendChild(trans); card.appendChild(meta);
+      historyList.appendChild(card);
+    }
+  }
+
+  function renderWordbook() {
+    const q = wbSearch.value.trim().toLowerCase();
+    const mode = wbSort.value;
+    let items = (state.wordbook || []).filter(w =>
+      !q || w.original.toLowerCase().includes(q) || w.translation.toLowerCase().includes(q) || (w.note || '').toLowerCase().includes(q)
+    );
+    if (mode === 'alpha') {
+      items = items.slice().sort((a, b) => a.original.toLowerCase().localeCompare(b.original.toLowerCase()));
+    } else if (mode === 'lang') {
+      items = items.slice().sort((a, b) => `${a.target_lang}${a.original}`.localeCompare(`${b.target_lang}${b.original}`));
+    }
+    wbList.innerHTML = '';
+    if (!items.length) {
+      wbList.innerHTML = '<div class="meta">生词本为空</div>'; return;
+    }
+    for (const w of items) {
+      const card = document.createElement('div'); card.className = 'card';
+      const orig = document.createElement('div'); orig.className = 'item-orig';
+      orig.textContent = w.phonetic ? `${w.original}  /${w.phonetic}/` : w.original;
+      const trans = document.createElement('div'); trans.className = 'item-trans'; trans.textContent = w.translation;
+      const noteRow = document.createElement('div'); noteRow.className = 'row';
+      const noteInput = document.createElement('input');
+      noteInput.type = 'text'; noteInput.className = 'note-input';
+      noteInput.placeholder = '添加备注…'; noteInput.value = w.note || '';
+      const saveB = document.createElement('button'); saveB.textContent = '保存';
+      saveB.onclick = () => { send({ op: 'wb-note', id: w.id, note: noteInput.value }); showToast('备注已保存'); };
+      const delB = document.createElement('button'); delB.className = 'danger'; delB.textContent = '删除';
+      delB.onclick = () => send({ op: 'wb-delete', id: w.id });
+      noteRow.appendChild(noteInput); noteRow.appendChild(saveB); noteRow.appendChild(delB);
+      card.appendChild(orig); card.appendChild(trans); card.appendChild(noteRow);
+      wbList.appendChild(card);
+    }
+  }
+
+  function nextFlashcard() {
+    const list = state.wordbook || [];
+    if (!list.length) {
+      fcWord.textContent = '生词本为空，先收藏几个词吧';
+      fcAns.style.display = 'none';
+      return;
+    }
+    const idx = Math.floor(Math.random() * list.length);
+    fcCurrent = list[idx];
+    fcWord.textContent = fcCurrent.phonetic ? `${fcCurrent.original}  /${fcCurrent.phonetic}/` : fcCurrent.original;
+    fcAns.textContent = fcCurrent.note ? `${fcCurrent.translation}（${fcCurrent.note}）` : fcCurrent.translation;
+    fcAns.style.display = 'none';
+  }
+
+  document.getElementById('fcToggleBtn').onclick = () => {
+    const shown = flashcard.classList.toggle('show');
+    if (shown) nextFlashcard();
+  };
+  document.getElementById('fcRevealBtn').onclick = () => { fcAns.style.display = 'block'; };
+  document.getElementById('fcNextBtn').onclick = nextFlashcard;
+
+  translateBtn.onclick = doTranslate;
+  sourceInput.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doTranslate(); }
+  });
+  copyBtn.onclick = () => {
+    if (state.result && state.result.translation) { send({ op: 'copy', text: state.result.translation }); showToast('已复制'); }
+  };
+  bookmarkBtn.onclick = () => {
+    if (state.result && state.result.translation) { send({ op: 'bookmark' }); showToast('已收藏到生词本'); }
+  };
+  document.getElementById('clearHistoryBtn').onclick = () => send({ op: 'history-clear' });
+  document.getElementById('wbExportMdBtn').onclick = () => { send({ op: 'wb-export-md' }); showToast('Markdown 已复制到剪贴板'); };
+  document.getElementById('wbExportJsonBtn').onclick = () => { send({ op: 'wb-export-json' }); showToast('JSON 已复制到剪贴板'); };
+  document.getElementById('wbImportToggleBtn').onclick = () => importBox.classList.toggle('show');
+  document.getElementById('importCancelBtn').onclick = () => importBox.classList.remove('show');
+  document.getElementById('importConfirmBtn').onclick = () => {
+    if (!importInput.value.trim()) return;
+    send({ op: 'wb-import-json', json: importInput.value });
+    importInput.value = '';
+    importBox.classList.remove('show');
+  };
+  wbSearch.addEventListener('input', renderWordbook);
+  wbSort.addEventListener('change', renderWordbook);
+
+  if (window.openidea && typeof window.openidea.onMessage === 'function') {
+    window.openidea.onMessage((msg) => {
+      try {
+        const data = typeof msg === 'string' ? JSON.parse(msg) : msg;
+        if (!data || data.op !== 'panel-state') return;
+        fillOptions(data.engines, data.langs);
+        if (data.engine) engineSelect.value = data.engine;
+        if (data.src) srcSelect.value = data.src;
+        if (data.tgt) tgtSelect.value = data.tgt;
+        state = data;
+        if (data.tab) switchTab(data.tab);
+        renderResult(data);
+        renderHistory();
+        renderWordbook();
+        if (data.toast) showToast(data.toast);
+      } catch (_) {}
+    });
+  }
+
+  send({ op: 'panel-init' });
+</script>
+</body>
+</html>
