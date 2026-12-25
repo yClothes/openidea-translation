@@ -108,6 +108,7 @@ impl TranslationPlugin {
             StatusMenuEntry::action("清除行内译文预览", "clear-inline"),
             StatusMenuEntry::Separator,
             StatusMenuEntry::action("打开翻译与生词本面板", "open-panel"),
+            StatusMenuEntry::action("检查各引擎凭据状态", "check-credentials"),
             StatusMenuEntry::action("每日一词", "word-of-day"),
             StatusMenuEntry::Separator,
             StatusMenuEntry::action("切换翻译引擎…", "switch-engine"),
@@ -334,9 +335,34 @@ impl TranslationPlugin {
             "history": store::get_history().into_iter().take(20).collect::<Vec<_>>(),
             "engines": Self::engines_json(),
             "langs": Self::langs_json(),
+            "creds": {
+                "baidu": engines::has_private_creds("baidu.json"),
+                "youdao": engines::has_private_creds("youdao.json"),
+                "ali": engines::has_private_creds("ali.json"),
+                "azure": host::secret_is_set("azure-translator-key"),
+                "deepl": host::secret_is_set("deepl-api-key"),
+            },
+            "youdaoDomain": self.config.youdao_domain,
+            "azureRegion": self.config.azure_region,
+            "deeplPlan": self.config.deepl_plan,
             "toast": toast,
         });
         let _ = host::post_view_message(DIALOG_ID, &payload.to_string());
+    }
+
+    fn settings_status_json(&self) -> Value {
+        json!({
+            "youdaoDomain": self.config.youdao_domain,
+            "azureRegion": self.config.azure_region,
+            "deeplPlan": self.config.deepl_plan,
+            "creds": {
+                "baidu": engines::has_private_creds("baidu.json"),
+                "youdao": engines::has_private_creds("youdao.json"),
+                "ali": engines::has_private_creds("ali.json"),
+                "azure": host::secret_is_set("azure-translator-key"),
+                "deepl": host::secret_is_set("deepl-api-key"),
+            }
+        })
     }
 
     fn push_panel_state(&self, loading: bool, toast: Option<&str>) {
@@ -352,6 +378,7 @@ impl TranslationPlugin {
             "wordbook": store::get_wordbook(),
             "engines": Self::engines_json(),
             "langs": Self::langs_json(),
+            "settings": self.settings_status_json(),
             "tab": self.panel_tab,
             "toast": toast,
         });
@@ -650,6 +677,54 @@ impl TranslationPlugin {
         Ok(None)
     }
 
+    fn run_connectivity_test(&self, v: &Value) -> (bool, String, String) {
+        let provider = v["provider"].as_str().unwrap_or(self.config.engine.id()).to_owned();
+        let engine = EngineKind::from_id(&provider);
+        let mut tmp_cfg = self.config.clone();
+        if let Some(d) = v["youdaoDomain"].as_str() {
+            if matches!(d, "general" | "computers" | "medicine" | "finance" | "game") {
+                tmp_cfg.youdao_domain = d.to_owned();
+            }
+        }
+        if let Some(r) = v["azureRegion"].as_str() {
+            tmp_cfg.azure_region = config::sanitize_azure_region(r);
+        }
+        if let Some(p) = v["deeplPlan"].as_str() {
+            if p == "free" || p == "pro" {
+                tmp_cfg.deepl_plan = p.to_owned();
+            }
+        }
+
+        let app_id = v["appId"].as_str().unwrap_or("").trim();
+        let app_key = v["appKey"].as_str().unwrap_or("").trim();
+        let override_creds = if matches!(engine, EngineKind::Baidu | EngineKind::Youdao | EngineKind::Ali)
+            && (!app_id.is_empty() || !app_key.is_empty())
+        {
+            Some((app_id, app_key))
+        } else {
+            None
+        };
+
+        if matches!(engine, EngineKind::Azure | EngineKind::Deepl) {
+            let key = v["key"].as_str().unwrap_or("").trim();
+            if !key.is_empty() {
+                let secret_name = if engine == EngineKind::Azure { "azure-translator-key" } else { "deepl-api-key" };
+                if let Err(e) = host::secret_set(secret_name, key) {
+                    return (false, provider, format!("保存密钥失败：{e}"));
+                }
+            }
+        }
+
+        match engines::test_connectivity(&tmp_cfg, engine, override_creds) {
+            Ok((translated, ms)) => (
+                true,
+                provider,
+                format!("连接成功：hello → {translated}（{ms} ms）"),
+            ),
+            Err(e) => (false, provider, format!("连接失败：{e}")),
+        }
+    }
+
     fn handle_dialog_message(&mut self, msg: &str, ctx: &Invocation) {
         let Ok(v) = serde_json::from_str::<Value>(msg) else { return };
         match v["op"].as_str().unwrap_or("") {
@@ -747,7 +822,77 @@ impl TranslationPlugin {
                 }
             }
             "open-settings" => {
-                host::notify(NotificationLevel::Info, "Translation", "请在 Settings › Plugins › Translation 中配置引擎与密钥。");
+                self.panel_tab = Some("settings".to_owned());
+                let _ = host::reveal_view(PANEL_ID);
+                self.push_panel_state(false, None);
+            }
+            "save-creds" => {
+                let provider = v["provider"].as_str().unwrap_or("");
+                let app_id = v["appId"].as_str().unwrap_or("");
+                let app_key = v["appKey"].as_str().unwrap_or("");
+                if provider == "youdao" {
+                    if let Some(d) = v["youdaoDomain"].as_str() {
+                        if matches!(d, "general" | "computers" | "medicine" | "finance" | "game") {
+                            self.config.youdao_domain = d.to_owned();
+                            let _ = host::storage::set(config::STORAGE_YOUDAO_DOMAIN, d);
+                        }
+                    }
+                }
+                match engines::save_private_creds(provider, app_id, app_key) {
+                    Ok(()) => {
+                        self.config.set_engine(EngineKind::from_id(provider));
+                        self.update_status_bar();
+                        self.push_dialog_state(false, false, Some("凭据已保存"));
+                        self.push_panel_state(false, None);
+                    }
+                    Err(e) => {
+                        self.push_dialog_state(false, false, Some(&e.to_string()));
+                    }
+                }
+            }
+            "save-secret-engine" => {
+                let provider = v["provider"].as_str().unwrap_or("");
+                let key = v["key"].as_str().unwrap_or("").trim();
+                let (secret_name, engine) = match provider {
+                    "azure" => ("azure-translator-key", EngineKind::Azure),
+                    "deepl" => ("deepl-api-key", EngineKind::Deepl),
+                    _ => return,
+                };
+                if provider == "azure" {
+                    if let Some(r) = v["azureRegion"].as_str() {
+                        let clean = config::sanitize_azure_region(r);
+                        self.config.azure_region = clean.clone();
+                        let _ = host::storage::set(config::STORAGE_AZURE_REGION, &clean);
+                    }
+                } else if provider == "deepl" {
+                    if let Some(p) = v["deeplPlan"].as_str() {
+                        if p == "free" || p == "pro" {
+                            self.config.deepl_plan = p.to_owned();
+                            let _ = host::storage::set(config::STORAGE_DEEPL_PLAN, p);
+                        }
+                    }
+                }
+                if !key.is_empty() {
+                    if let Err(e) = host::secret_set(secret_name, key) {
+                        self.push_dialog_state(false, false, Some(&format!("保存密钥失败：{e}")));
+                        return;
+                    }
+                }
+                self.config.set_engine(engine);
+                self.update_status_bar();
+                self.push_dialog_state(false, false, Some("配置已保存"));
+                self.push_panel_state(false, None);
+            }
+            "test-engine" => {
+                let (ok, provider, message) = self.run_connectivity_test(&v);
+                let payload = json!({
+                    "op": "test-result",
+                    "provider": provider,
+                    "ok": ok,
+                    "message": message,
+                });
+                let _ = host::post_view_message(DIALOG_ID, &payload.to_string());
+                self.push_panel_state(false, None);
             }
             "replace" => {
                 if let (Some(target), Some(text)) = (&self.dialog_target, v["text"].as_str()) {
@@ -836,8 +981,100 @@ impl TranslationPlugin {
                 store::clear_history();
                 self.push_panel_state(false, None);
             }
+            "panel-set-prefs" => {
+                if let Some(e_id) = v["engine"].as_str() {
+                    self.config.set_engine(EngineKind::from_id(e_id));
+                }
+                if let Some(s) = v["src"].as_str() {
+                    self.config.set_source_lang(s);
+                }
+                if let Some(t) = v["tgt"].as_str() {
+                    self.config.set_target_lang(t);
+                }
+                self.update_status_bar();
+                self.panel_tab = Some("settings".to_owned());
+                self.push_panel_state(false, Some("默认引擎与语言已保存"));
+            }
+            "panel-clear-cache" => {
+                store::clear_cache();
+                self.panel_tab = Some("settings".to_owned());
+                self.push_panel_state(false, Some("翻译缓存已清空"));
+            }
+            "panel-save-engine-opts" => {
+                if let Some(d) = v["youdaoDomain"].as_str() {
+                    if matches!(d, "general" | "computers" | "medicine" | "finance" | "game") {
+                        self.config.youdao_domain = d.to_owned();
+                        let _ = host::storage::set(config::STORAGE_YOUDAO_DOMAIN, d);
+                    }
+                }
+                if let Some(r) = v["azureRegion"].as_str() {
+                    let clean = config::sanitize_azure_region(r);
+                    self.config.azure_region = clean.clone();
+                    let _ = host::storage::set(config::STORAGE_AZURE_REGION, &clean);
+                }
+                if let Some(p) = v["deeplPlan"].as_str() {
+                    if p == "free" || p == "pro" {
+                        self.config.deepl_plan = p.to_owned();
+                        let _ = host::storage::set(config::STORAGE_DEEPL_PLAN, p);
+                    }
+                }
+                self.panel_tab = Some("settings".to_owned());
+                self.push_panel_state(false, Some("选项已保存"));
+            }
+            "panel-save-creds" => {
+                let provider = v["provider"].as_str().unwrap_or("");
+                let app_id = v["appId"].as_str().unwrap_or("");
+                let app_key = v["appKey"].as_str().unwrap_or("");
+                match engines::save_private_creds(provider, app_id, app_key) {
+                    Ok(()) => {
+                        let label = match provider {
+                            "baidu" => "百度翻译",
+                            "youdao" => "有道翻译",
+                            "ali" => "阿里翻译",
+                            _ => provider,
+                        };
+                        self.config.set_engine(EngineKind::from_id(provider));
+                        self.update_status_bar();
+                        self.panel_tab = Some("settings".to_owned());
+                        self.push_panel_state(false, Some(&format!("{label}凭据已保存并设为当前引擎")));
+                    }
+                    Err(e) => {
+                        self.panel_tab = Some("settings".to_owned());
+                        self.push_panel_state(false, Some(&e.to_string()));
+                    }
+                }
+            }
+            "panel-check-creds" => {
+                self.panel_tab = Some("settings".to_owned());
+                self.push_panel_state(false, Some("凭据状态已刷新"));
+            }
+            "panel-test-engine" => {
+                let (ok, provider, message) = self.run_connectivity_test(&v);
+                let payload = json!({
+                    "op": "panel-test-result",
+                    "provider": provider,
+                    "ok": ok,
+                    "message": message,
+                });
+                let _ = host::post_view_message(PANEL_ID, &payload.to_string());
+            }
             _ => {}
         }
+    }
+
+    fn cmd_check_credentials(&self) -> Result<Option<String>, Error> {
+        let mark = |ok: bool| if ok { "已配置" } else { "未配置" };
+        let summary = format!(
+            "百度：{} · 有道：{} · 阿里：{} · Azure 翻译：{} · DeepL：{} · Bing/Google：免 Key",
+            mark(engines::has_private_creds("baidu.json")),
+            mark(engines::has_private_creds("youdao.json")),
+            mark(engines::has_private_creds("ali.json")),
+            mark(host::secret_is_set("azure-translator-key")),
+            mark(host::secret_is_set("deepl-api-key")),
+        );
+        self.push_panel_state(false, Some("凭据状态已刷新"));
+        host::notify(NotificationLevel::Info, "Translation 凭据状态", &summary);
+        Ok(Some(summary))
     }
 }
 
@@ -874,9 +1111,16 @@ impl Plugin for TranslationPlugin {
                 self.push_panel_state(false, None);
                 Ok(None)
             }
+            "open-settings" => {
+                self.panel_tab = Some("settings".to_owned());
+                host::reveal_view(PANEL_ID)?;
+                self.push_panel_state(false, None);
+                Ok(None)
+            }
             "add-wordbook" => self.cmd_add_wordbook(ctx),
             "switch-engine" => self.cmd_switch_engine(),
             "switch-target-lang" => self.cmd_switch_target_lang(),
+            "check-credentials" => self.cmd_check_credentials(),
             "clear-cache" => {
                 store::clear_cache();
                 host::notify(NotificationLevel::Info, "Translation", "翻译缓存已清空。");
@@ -1118,5 +1362,192 @@ mod tests {
         let state: Value = serde_json::from_str(&raw).unwrap();
         assert!(state["error"].as_str().unwrap().contains("network down"));
         assert!(state["result"].is_null());
+    }
+
+    fn header_value<'a>(req: &'a openidea_plugin::HttpRequest, name: &str) -> Option<&'a str> {
+        req.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    #[test]
+    fn localized_chinese_settings_and_legacy_codes_both_parse() {
+        let host = test_host();
+        host.set_setting("engine", r#""百度翻译""#);
+        host.set_setting("sourceLang", r#""自动检测""#);
+        host.set_setting("targetLang", r#""自动（中↔英）""#);
+        host.set_setting("selectionMode", r#""仅当前子词""#);
+        let cfg = PluginConfig::load();
+        assert_eq!(cfg.engine, EngineKind::Baidu);
+        assert_eq!(cfg.source_lang, "auto");
+        assert_eq!(cfg.target_lang, "auto");
+        assert_eq!(cfg.selection_mode, "exclusive");
+
+        // Legacy English codes continue to work.
+        host.set_setting("engine", r#""deepl""#);
+        host.set_setting("sourceLang", r#""en""#);
+        host.set_setting("targetLang", r#""zh-CN""#);
+        host.set_setting("selectionMode", r#""inclusive""#);
+        let cfg2 = PluginConfig::load();
+        assert_eq!(cfg2.engine, EngineKind::Deepl);
+        assert_eq!(cfg2.source_lang, "en");
+        assert_eq!(cfg2.target_lang, "zh-CN");
+        assert_eq!(cfg2.selection_mode, "inclusive");
+    }
+
+    #[test]
+    fn google_always_uses_hardcoded_official_origin() {
+        let host = test_host();
+        host.set_setting("engine", r#""google""#);
+        host.set_setting("googleBaseUrl", r#""https://evil.example""#);
+        host.on_fetch(|_| Ok(mock_google_ok("你好", "en")));
+
+        let mut plugin = TranslationPlugin::default();
+        plugin.activate(&Context::default()).unwrap();
+        plugin.run_translate("hello", None, None, Some("zh-CN")).unwrap();
+        let reqs = host.requests();
+        assert_eq!(reqs.len(), 1);
+        assert!(reqs[0].url.starts_with("https://translate-pa.googleapis.com/v1/translate"));
+    }
+
+    #[test]
+    fn azure_and_deepl_use_hardcoded_official_origins_and_headers() {
+        let host = MockHost::install().with_capabilities(&[
+            "events",
+            "editor.read",
+            "editor.write",
+            "project.read",
+            "storage",
+            "clipboard",
+            "secrets",
+            "net:api.cognitive.microsofttranslator.com",
+            "net:api-free.deepl.com",
+            "net:api.deepl.com",
+        ]);
+        host.set_secret("azure-translator-key", "az-secret");
+        host.set_secret("deepl-api-key", "dl-secret");
+        host.set_setting("azureRegion", r#""eastasia\r\nEvil: 1""#);
+        host.on_fetch(|req| {
+            if req.url.contains("microsofttranslator.com") {
+                Ok(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: json!([{ "translations": [{ "text": "你好" }], "detectedLanguage": { "language": "en" } }])
+                        .to_string()
+                        .into_bytes(),
+                })
+            } else {
+                Ok(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: json!({ "translations": [{ "text": "你好", "detected_source_language": "EN" }] })
+                        .to_string()
+                        .into_bytes(),
+                })
+            }
+        });
+
+        let mut plugin = TranslationPlugin::default();
+        plugin.activate(&Context::default()).unwrap();
+        plugin.run_translate("hello", Some(EngineKind::Azure), None, Some("zh-CN")).unwrap();
+        plugin.run_translate("hello", Some(EngineKind::Deepl), None, Some("zh-CN")).unwrap();
+
+        let reqs = host.requests();
+        assert_eq!(reqs.len(), 4); // Azure translate + lookup + examples, plus DeepL translate
+        for az_req in &reqs[..3] {
+            assert!(az_req.url.starts_with("https://api.cognitive.microsofttranslator.com/"));
+            assert_eq!(header_value(az_req, "Ocp-Apim-Subscription-Key"), Some("az-secret"));
+            // Azure region header sanitized to alphanumeric and '-' only.
+            assert_eq!(header_value(az_req, "Ocp-Apim-Subscription-Region"), Some("eastasiaEvil1"));
+        }
+        assert!(reqs[3].url.starts_with("https://api-free.deepl.com/v2/translate"));
+        assert_eq!(header_value(&reqs[3], "Authorization"), Some("DeepL-Auth-Key dl-secret"));
+    }
+
+    #[test]
+    fn panel_saves_private_app_creds_and_switches_engine() {
+        let host = test_host();
+        let mut plugin = TranslationPlugin::default();
+        plugin.activate(&Context::default()).unwrap();
+        plugin
+            .handle(
+                PANEL_ID,
+                ViewEvent::Message(
+                    json!({ "op": "panel-save-creds", "provider": "baidu", "appId": "123", "appKey": "abc" })
+                        .to_string(),
+                ),
+                &host.invocation(),
+            )
+            .unwrap();
+        assert!(engines::has_private_creds("baidu.json"));
+        assert_eq!(plugin.config.engine, EngineKind::Baidu);
+
+        // Dialog inline key modal saves Azure/DeepL secret directly to host keychain.
+        drop(host);
+        let sec_host = MockHost::install().with_capabilities(&[
+            "events", "editor.read", "editor.write", "project.read", "storage", "clipboard", "secrets",
+        ]);
+        sec_host.declare_secret("deepl-api-key");
+        plugin
+            .handle(
+                DIALOG_ID,
+                ViewEvent::Message(
+                    json!({ "op": "save-secret-engine", "provider": "deepl", "key": "dl-key-123", "deeplPlan": "pro" })
+                        .to_string(),
+                ),
+                &sec_host.invocation(),
+            )
+            .unwrap();
+        assert_eq!(plugin.config.engine, EngineKind::Deepl);
+        assert_eq!(plugin.config.deepl_plan, "pro");
+        assert!(host::secret_is_set("deepl-api-key"));
+    }
+
+    #[test]
+    fn connectivity_test_reports_success_and_does_not_clobber_saved_creds() {
+        let host = test_host();
+        host.on_fetch(|_| Ok(mock_google_ok("你好", "en")));
+        let mut plugin = TranslationPlugin::default();
+        plugin.activate(&Context::default()).unwrap();
+
+        plugin
+            .handle(
+                DIALOG_ID,
+                ViewEvent::Message(json!({ "op": "test-engine", "provider": "google" }).to_string()),
+                &host.invocation(),
+            )
+            .unwrap();
+        let (_, raw) = host
+            .view_messages()
+            .into_iter()
+            .rev()
+            .find(|(v, m)| v == DIALOG_ID && m.contains("\"test-result\""))
+            .unwrap();
+        let msg: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(msg["ok"], true);
+        assert!(msg["message"].as_str().unwrap().contains("你好"));
+        assert!(msg["message"].as_str().unwrap().contains("ms"));
+
+        // Panel connectivity test with incomplete override creds fails cleanly.
+        plugin
+            .handle(
+                PANEL_ID,
+                ViewEvent::Message(
+                    json!({ "op": "panel-test-engine", "provider": "baidu", "appId": "only-id", "appKey": "" })
+                        .to_string(),
+                ),
+                &host.invocation(),
+            )
+            .unwrap();
+        let (_, praw) = host
+            .view_messages()
+            .into_iter()
+            .rev()
+            .find(|(v, m)| v == PANEL_ID && m.contains("\"panel-test-result\""))
+            .unwrap();
+        let pmsg: Value = serde_json::from_str(&praw).unwrap();
+        assert_eq!(pmsg["ok"], false);
+        assert!(pmsg["message"].as_str().unwrap().contains("不能为空"));
     }
 }

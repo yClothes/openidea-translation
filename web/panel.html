@@ -70,14 +70,14 @@
   .lang-row select { width: 100%; min-width: 0; }
   .engine-row { display: flex; align-items: center; gap: 6px; }
   .engine-row select { flex: 1; min-width: 0; }
-  select, input[type="text"], button, textarea {
+  select, input[type="text"], input[type="password"], button, textarea {
     font-family: inherit;
     font-size: 12px;
     color: var(--text);
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 4px 7px;
+    padding: 5px 8px;
     outline: none;
   }
   button { cursor: pointer; }
@@ -89,10 +89,10 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 9px 10px;
+    padding: 10px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 7px;
   }
   .flashcard {
     background: var(--surface);
@@ -108,7 +108,7 @@
   .fc-word { font-size: 16px; font-weight: 700; }
   .fc-ans { font-size: 13px; color: var(--good); }
   .result-text { font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; user-select: text; }
-  .meta { color: var(--muted); font-size: 11px; }
+  .meta { color: var(--muted); font-size: 11px; line-height: 1.45; }
   .err { color: var(--err); font-size: 12px; }
   .toast { color: var(--good); font-size: 11px; min-height: 15px; }
   .item-orig { font-weight: 600; word-break: break-word; }
@@ -118,6 +118,63 @@
   .dict-pos { color: var(--accent); font-weight: 600; margin-right: 6px; }
   .import-box { display: none; flex-direction: column; gap: 6px; }
   .import-box.show { display: flex; }
+  .section-title { font-size: 12px; font-weight: 600; color: var(--text); }
+  .field-label { font-size: 11px; color: var(--muted); }
+  .badge {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge.ok { background: rgba(79, 209, 139, 0.16); color: var(--good); }
+  .badge.off { background: rgba(154, 163, 178, 0.16); color: var(--muted); }
+  .hint-ok {
+    padding: 8px 9px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    border: 1px solid rgba(79, 209, 139, 0.35);
+    background: rgba(79, 209, 139, 0.08);
+    color: var(--good);
+  }
+  .hint-info {
+    padding: 8px 9px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+  }
+  .test-status {
+    display: none;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1.45;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    word-break: break-word;
+    user-select: text;
+  }
+  .test-status.show { display: block; }
+  .test-status.ok { border-color: rgba(79, 209, 139, 0.45); color: var(--good); background: rgba(79, 209, 139, 0.08); }
+  .test-status.err { border-color: rgba(255, 107, 107, 0.45); color: var(--err); background: rgba(255, 107, 107, 0.08); }
+  .cred-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .cred-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    font-size: 11px;
+  }
+  .settings-pane input[type="text"],
+  .settings-pane input[type="password"],
+  .settings-pane select { width: 100%; }
 </style>
 </head>
 <body>
@@ -125,6 +182,7 @@
     <div class="tab active" data-tab="translate">翻译</div>
     <div class="tab" data-tab="history">历史</div>
     <div class="tab" data-tab="wordbook">生词本</div>
+    <div class="tab" data-tab="settings">设置</div>
   </div>
 
   <div id="pane-translate" class="pane active">
@@ -193,12 +251,97 @@
     <div id="wbList" style="display:flex;flex-direction:column;gap:6px;"></div>
   </div>
 
+  <div id="pane-settings" class="pane settings-pane">
+    <div class="card">
+      <div class="row">
+        <span class="section-title">选择翻译引擎与语言</span>
+        <div class="spacer"></div>
+        <span id="settingsToast" class="toast"></span>
+      </div>
+      <select id="cfgEngine"></select>
+      <div class="lang-row">
+        <select id="cfgSrc"></select>
+        <span style="color:var(--muted);">→</span>
+        <select id="cfgTgt"></select>
+      </div>
+      <div class="row">
+        <button id="cfgSavePrefsBtn" class="primary">设为默认</button>
+        <button id="cfgClearCacheBtn">清空缓存</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span id="cfgEngineTitle" class="section-title">当前引擎配置</span>
+        <div class="spacer"></div>
+        <span id="cfgEngineBadge" class="badge off">未配置</span>
+      </div>
+
+      <div id="cfgKeylessBox" style="display:none;">
+        <div class="hint-ok">免 Key，开箱即用。</div>
+        <div class="row" style="margin-top:6px;">
+          <button id="cfgTestKeylessBtn">测试连接</button>
+        </div>
+      </div>
+
+      <div id="cfgAppCredBox" style="display:none;flex-direction:column;gap:6px;">
+        <div class="meta">填写后自动保存到插件私有目录，无需手动建文件。</div>
+        <input id="cfgAppId" type="text" placeholder="APP ID" autocomplete="off" />
+        <input id="cfgAppKey" type="password" placeholder="密钥（Secret Key）" autocomplete="off" />
+        <div id="cfgYoudaoDomainWrap" style="display:none;flex-direction:column;gap:4px;">
+          <label class="field-label">翻译领域（可选）</label>
+          <select id="cfgYoudaoDomain">
+            <option value="general">通用</option>
+            <option value="computers">计算机</option>
+            <option value="medicine">医学</option>
+            <option value="finance">金融</option>
+            <option value="game">游戏</option>
+          </select>
+        </div>
+        <div class="row">
+          <button id="cfgSaveAppCredBtn" class="primary">保存并使用</button>
+          <button id="cfgTestAppBtn">测试连接</button>
+        </div>
+      </div>
+
+      <div id="cfgSecretOnlyBox" style="display:none;flex-direction:column;gap:6px;">
+        <div id="cfgSecretOnlyDesc" class="hint-info"></div>
+        <div id="cfgAzureRegionWrap" style="display:none;flex-direction:column;gap:4px;">
+          <label class="field-label">区域（可选，全局资源留空）</label>
+          <input id="cfgAzureRegion" type="text" placeholder="例如 eastasia、eastus" />
+        </div>
+        <div id="cfgDeeplPlanWrap" style="display:none;flex-direction:column;gap:4px;">
+          <label class="field-label">账号类型</label>
+          <select id="cfgDeeplPlan">
+            <option value="free">免费版（Free）</option>
+            <option value="pro">专业版（Pro）</option>
+          </select>
+        </div>
+        <div class="row">
+          <button id="cfgSaveEngineOptBtn" class="primary">保存选项</button>
+          <button id="cfgTestSecretBtn">测试连接</button>
+        </div>
+      </div>
+      <div id="cfgTestStatus" class="test-status"></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="section-title">各引擎状态</span>
+        <div class="spacer"></div>
+        <button id="cfgRefreshCredsBtn">刷新</button>
+      </div>
+      <div id="credGrid" class="cred-grid"></div>
+    </div>
+  </div>
+
 <script>
   const tabs = document.querySelectorAll('.tab');
   const panes = {
     translate: document.getElementById('pane-translate'),
     history: document.getElementById('pane-history'),
-    wordbook: document.getElementById('pane-wordbook')
+    wordbook: document.getElementById('pane-wordbook'),
+    settings: document.getElementById('pane-settings')
   };
   const srcSelect = document.getElementById('srcSelect');
   const tgtSelect = document.getElementById('tgtSelect');
@@ -209,6 +352,7 @@
   const bookmarkBtn = document.getElementById('bookmarkBtn');
   const resultCard = document.getElementById('resultCard');
   const toast = document.getElementById('toast');
+  const settingsToast = document.getElementById('settingsToast');
   const historyList = document.getElementById('historyList');
   const historyCount = document.getElementById('historyCount');
   const wbSearch = document.getElementById('wbSearch');
@@ -219,10 +363,31 @@
   const flashcard = document.getElementById('flashcard');
   const fcWord = document.getElementById('fcWord');
   const fcAns = document.getElementById('fcAns');
+  const credGrid = document.getElementById('credGrid');
+  const cfgEngine = document.getElementById('cfgEngine');
+  const cfgSrc = document.getElementById('cfgSrc');
+  const cfgTgt = document.getElementById('cfgTgt');
+  const cfgEngineTitle = document.getElementById('cfgEngineTitle');
+  const cfgEngineBadge = document.getElementById('cfgEngineBadge');
+  const cfgKeylessBox = document.getElementById('cfgKeylessBox');
+  const cfgAppCredBox = document.getElementById('cfgAppCredBox');
+  const cfgAppId = document.getElementById('cfgAppId');
+  const cfgAppKey = document.getElementById('cfgAppKey');
+  const cfgYoudaoDomainWrap = document.getElementById('cfgYoudaoDomainWrap');
+  const cfgYoudaoDomain = document.getElementById('cfgYoudaoDomain');
+  const cfgSecretOnlyBox = document.getElementById('cfgSecretOnlyBox');
+  const cfgSecretOnlyDesc = document.getElementById('cfgSecretOnlyDesc');
+  const cfgAzureRegionWrap = document.getElementById('cfgAzureRegionWrap');
+  const cfgAzureRegion = document.getElementById('cfgAzureRegion');
+  const cfgDeeplPlanWrap = document.getElementById('cfgDeeplPlanWrap');
+  const cfgDeeplPlan = document.getElementById('cfgDeeplPlan');
+  const cfgTestStatus = document.getElementById('cfgTestStatus');
 
   let state = { history: [], wordbook: [], result: null };
   let optionsFilled = false;
+  let settingsDirty = false;
   let toastTimer = null;
+  let settingsToastTimer = null;
   let fcCurrent = null;
 
   function send(obj) {
@@ -235,40 +400,135 @@
     toast.textContent = msg;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast.textContent = ''; }, 2200);
+    settingsToast.textContent = msg;
+    clearTimeout(settingsToastTimer);
+    settingsToastTimer = setTimeout(() => { settingsToast.textContent = ''; }, 2400);
   }
 
   function switchTab(name) {
     tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === name));
     Object.entries(panes).forEach(([k, el]) => el.classList.toggle('active', k === name));
   }
-
   tabs.forEach(t => { t.onclick = () => switchTab(t.dataset.tab); });
 
   function fillOptions(engines, langs) {
     if (optionsFilled) return;
     engineSelect.innerHTML = '';
+    cfgEngine.innerHTML = '';
     for (const e of (engines || [])) {
-      const o = document.createElement('option');
-      o.value = e.id; o.textContent = e.name;
-      engineSelect.appendChild(o);
+      const isKeyless = e.id === 'bing' || e.id === 'google';
+      const label = isKeyless ? `${e.name}（免 Key）` : e.name;
+      for (const target of [engineSelect, cfgEngine]) {
+        const o = document.createElement('option');
+        o.value = e.id; o.textContent = label;
+        target.appendChild(o);
+      }
     }
     srcSelect.innerHTML = ''; tgtSelect.innerHTML = '';
+    cfgSrc.innerHTML = ''; cfgTgt.innerHTML = '';
     for (const l of (langs || [])) {
-      const o1 = document.createElement('option');
-      o1.value = l.code; o1.textContent = l.label;
-      srcSelect.appendChild(o1);
-      const o2 = document.createElement('option');
-      o2.value = l.code; o2.textContent = l.code === 'auto' ? '自动 (中↔英)' : l.label;
-      tgtSelect.appendChild(o2);
+      for (const target of [srcSelect, cfgSrc]) {
+        const o = document.createElement('option');
+        o.value = l.code; o.textContent = l.label;
+        target.appendChild(o);
+      }
+      for (const target of [tgtSelect, cfgTgt]) {
+        const o = document.createElement('option');
+        o.value = l.code; o.textContent = l.code === 'auto' ? '自动（中↔英）' : l.label;
+        target.appendChild(o);
+      }
     }
     optionsFilled = true;
+  }
+
+  function updateEngineCardView(st) {
+    const eng = cfgEngine.value;
+    const c = (st && st.creds) || {};
+    cfgKeylessBox.style.display = 'none';
+    cfgAppCredBox.style.display = 'none';
+    cfgSecretOnlyBox.style.display = 'none';
+
+    const setBadge = (text, cls) => {
+      cfgEngineBadge.className = `badge ${cls}`;
+      cfgEngineBadge.textContent = text;
+    };
+
+    if (eng === 'bing' || eng === 'google') {
+      cfgEngineTitle.textContent = eng === 'bing' ? 'Bing 翻译' : 'Google 翻译';
+      setBadge('免 Key', 'ok');
+      cfgKeylessBox.style.display = 'block';
+    } else if (eng === 'baidu' || eng === 'youdao' || eng === 'ali') {
+      const labels = { baidu: '百度翻译', youdao: '有道翻译', ali: '阿里翻译' };
+      const ok = !!c[eng];
+      cfgEngineTitle.textContent = labels[eng];
+      setBadge(ok ? '已配置' : '未配置', ok ? 'ok' : 'off');
+      cfgAppCredBox.style.display = 'flex';
+      cfgYoudaoDomainWrap.style.display = eng === 'youdao' ? 'flex' : 'none';
+      cfgAppId.placeholder = ok ? '已配置，如需替换请重新输入 APP ID' : '输入 APP ID';
+      cfgAppKey.placeholder = ok ? '已配置，如需替换请重新输入密钥' : '输入密钥（Secret Key）';
+    } else if (eng === 'azure' || eng === 'deepl') {
+      const isAz = eng === 'azure';
+      const ok = isAz ? !!c.azure : !!c.deepl;
+      cfgEngineTitle.textContent = isAz ? 'Azure 翻译' : 'DeepL';
+      setBadge(ok ? '已配置' : '未配置', ok ? 'ok' : 'off');
+      cfgSecretOnlyBox.style.display = 'flex';
+      cfgAzureRegionWrap.style.display = isAz ? 'flex' : 'none';
+      cfgDeeplPlanWrap.style.display = isAz ? 'none' : 'flex';
+      cfgSecretOnlyDesc.textContent = ok
+        ? '密钥已配置，可直接翻译。'
+        : `请打开 设置 › 插件 › Translation 翻译插件 › 密钥，在「${isAz ? 'Azure 翻译' : 'DeepL'}」粘贴 Key 保存即可。`;
+    }
+  }
+
+  function renderSettings(data) {
+    const st = data.settings;
+    if (!st) return;
+    const c = st.creds || {};
+    const rows = [
+      ['Bing', '免 Key', 'ok'],
+      ['Google', '免 Key', 'ok'],
+      ['百度翻译', c.baidu ? '已配置' : '未配置', c.baidu ? 'ok' : 'off'],
+      ['有道翻译', c.youdao ? '已配置' : '未配置', c.youdao ? 'ok' : 'off'],
+      ['阿里翻译', c.ali ? '已配置' : '未配置', c.ali ? 'ok' : 'off'],
+      ['Azure 翻译', c.azure ? '已配置' : '未配置', c.azure ? 'ok' : 'off'],
+      ['DeepL', c.deepl ? '已配置' : '未配置', c.deepl ? 'ok' : 'off'],
+    ];
+    credGrid.innerHTML = '';
+    for (const [label, text, cls] of rows) {
+      const item = document.createElement('div');
+      item.className = 'cred-item';
+      const name = document.createElement('span'); name.textContent = label;
+      const badge = document.createElement('span'); badge.className = `badge ${cls}`; badge.textContent = text;
+      item.appendChild(name); item.appendChild(badge);
+      credGrid.appendChild(item);
+    }
+
+    if (!settingsDirty) {
+      if (data.engine) cfgEngine.value = data.engine;
+      if (data.src) cfgSrc.value = data.src;
+      if (data.tgt) cfgTgt.value = data.tgt;
+      if (st.youdaoDomain) cfgYoudaoDomain.value = st.youdaoDomain;
+      cfgAzureRegion.value = st.azureRegion || '';
+      if (st.deeplPlan) cfgDeeplPlan.value = st.deeplPlan;
+    }
+    updateEngineCardView(st);
   }
 
   function doTranslate() {
     const text = sourceInput.value.trim();
     if (!text) return;
+    const eng = engineSelect.value;
+    const isKeyless = eng === 'bing' || eng === 'google';
+    const creds = (state.settings && state.settings.creds) || {};
+    if (!isKeyless && !creds[eng]) {
+      cfgEngine.value = eng;
+      updateEngineCardView(state.settings);
+      switchTab('settings');
+      showToast('该引擎尚未配置密钥，请先添加并保存');
+      return;
+    }
     resultCard.innerHTML = '<div class="meta">正在翻译…</div>';
-    send({ op: 'panel-translate', text, engine: engineSelect.value, src: srcSelect.value, tgt: tgtSelect.value });
+    send({ op: 'panel-translate', text, engine: eng, src: srcSelect.value, tgt: tgtSelect.value });
   }
 
   function renderResult(data) {
@@ -376,16 +636,14 @@
       fcAns.style.display = 'none';
       return;
     }
-    const idx = Math.floor(Math.random() * list.length);
-    fcCurrent = list[idx];
+    fcCurrent = list[Math.floor(Math.random() * list.length)];
     fcWord.textContent = fcCurrent.phonetic ? `${fcCurrent.original}  /${fcCurrent.phonetic}/` : fcCurrent.original;
     fcAns.textContent = fcCurrent.note ? `${fcCurrent.translation}（${fcCurrent.note}）` : fcCurrent.translation;
     fcAns.style.display = 'none';
   }
 
   document.getElementById('fcToggleBtn').onclick = () => {
-    const shown = flashcard.classList.toggle('show');
-    if (shown) nextFlashcard();
+    if (flashcard.classList.toggle('show')) nextFlashcard();
   };
   document.getElementById('fcRevealBtn').onclick = () => { fcAns.style.display = 'block'; };
   document.getElementById('fcNextBtn').onclick = nextFlashcard;
@@ -414,10 +672,65 @@
   wbSearch.addEventListener('input', renderWordbook);
   wbSort.addEventListener('change', renderWordbook);
 
+  cfgEngine.addEventListener('change', () => {
+    settingsDirty = true;
+    cfgTestStatus.className = 'test-status';
+    cfgTestStatus.textContent = '';
+    updateEngineCardView(state.settings);
+  });
+  function runPanelConnectivityTest() {
+    cfgTestStatus.className = 'test-status show';
+    cfgTestStatus.textContent = '正在测试连通性…';
+    send({
+      op: 'panel-test-engine',
+      provider: cfgEngine.value,
+      appId: cfgAppId.value.trim(),
+      appKey: cfgAppKey.value.trim(),
+      youdaoDomain: cfgYoudaoDomain.value,
+      azureRegion: cfgAzureRegion.value,
+      deeplPlan: cfgDeeplPlan.value
+    });
+  }
+  document.getElementById('cfgTestKeylessBtn').onclick = runPanelConnectivityTest;
+  document.getElementById('cfgTestAppBtn').onclick = runPanelConnectivityTest;
+  document.getElementById('cfgTestSecretBtn').onclick = runPanelConnectivityTest;
+  for (const el of [cfgYoudaoDomain, cfgAzureRegion, cfgDeeplPlan]) {
+    el.addEventListener('input', () => { settingsDirty = true; });
+    el.addEventListener('change', () => { settingsDirty = true; });
+  }
+  document.getElementById('cfgSavePrefsBtn').onclick = () => {
+    settingsDirty = false;
+    send({ op: 'panel-set-prefs', engine: cfgEngine.value, src: cfgSrc.value, tgt: cfgTgt.value });
+  };
+  document.getElementById('cfgClearCacheBtn').onclick = () => send({ op: 'panel-clear-cache' });
+  document.getElementById('cfgRefreshCredsBtn').onclick = () => send({ op: 'panel-check-creds' });
+  document.getElementById('cfgSaveAppCredBtn').onclick = () => {
+    const provider = cfgEngine.value;
+    const appId = cfgAppId.value.trim();
+    const appKey = cfgAppKey.value.trim();
+    if (!appId || !appKey) { showToast('请填写完整的 APP ID 和密钥'); return; }
+    settingsDirty = false;
+    cfgAppId.value = '';
+    cfgAppKey.value = '';
+    if (provider === 'youdao') {
+      send({ op: 'panel-save-engine-opts', youdaoDomain: cfgYoudaoDomain.value });
+    }
+    send({ op: 'panel-save-creds', provider, appId, appKey });
+  };
+  document.getElementById('cfgSaveEngineOptBtn').onclick = () => {
+    settingsDirty = false;
+    send({ op: 'panel-save-engine-opts', azureRegion: cfgAzureRegion.value, deeplPlan: cfgDeeplPlan.value });
+  };
+
   if (window.openidea && typeof window.openidea.onMessage === 'function') {
     window.openidea.onMessage((msg) => {
       try {
         const data = typeof msg === 'string' ? JSON.parse(msg) : msg;
+        if (data && data.op === 'panel-test-result') {
+          cfgTestStatus.className = 'test-status show ' + (data.ok ? 'ok' : 'err');
+          cfgTestStatus.textContent = data.message || (data.ok ? '连接成功' : '连接失败');
+          return;
+        }
         if (!data || data.op !== 'panel-state') return;
         fillOptions(data.engines, data.langs);
         if (data.engine) engineSelect.value = data.engine;
@@ -428,6 +741,7 @@
         renderResult(data);
         renderHistory();
         renderWordbook();
+        renderSettings(data);
         if (data.toast) showToast(data.toast);
       } catch (_) {}
     });

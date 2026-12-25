@@ -1,4 +1,4 @@
-//! Plugin configuration, supported engines (5 engines + 8 OpenAI presets), and 36-language mappings.
+//! Plugin configuration, 7 supported translation engines, and 36-language mappings.
 
 use openidea_plugin::host;
 use serde::{Deserialize, Serialize};
@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 pub const STORAGE_ENGINE: &str = "pref.engine";
 pub const STORAGE_SOURCE_LANG: &str = "pref.sourceLang";
 pub const STORAGE_TARGET_LANG: &str = "pref.targetLang";
+pub const STORAGE_YOUDAO_DOMAIN: &str = "user.youdao.domain";
+pub const STORAGE_AZURE_REGION: &str = "user.azure.region";
+pub const STORAGE_DEEPL_PLAN: &str = "user.deepl.plan";
+
+pub const DEFAULT_GOOGLE_BASE_URL: &str = "https://translate-pa.googleapis.com";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -17,11 +22,10 @@ pub enum EngineKind {
     Google,
     Azure,
     Deepl,
-    Openai,
 }
 
 impl EngineKind {
-    pub const ALL: [EngineKind; 8] = [
+    pub const ALL: [EngineKind; 7] = [
         EngineKind::Baidu,
         EngineKind::Youdao,
         EngineKind::Ali,
@@ -29,7 +33,6 @@ impl EngineKind {
         EngineKind::Google,
         EngineKind::Azure,
         EngineKind::Deepl,
-        EngineKind::Openai,
     ];
 
     pub fn id(self) -> &'static str {
@@ -41,7 +44,6 @@ impl EngineKind {
             EngineKind::Google => "google",
             EngineKind::Azure => "azure",
             EngineKind::Deepl => "deepl",
-            EngineKind::Openai => "openai",
         }
     }
 
@@ -52,9 +54,8 @@ impl EngineKind {
             EngineKind::Ali => "阿里翻译",
             EngineKind::Bing => "Bing",
             EngineKind::Google => "Google",
-            EngineKind::Azure => "Azure",
+            EngineKind::Azure => "Azure 翻译",
             EngineKind::Deepl => "DeepL",
-            EngineKind::Openai => "OpenAI 兼容",
         }
     }
 
@@ -63,37 +64,20 @@ impl EngineKind {
             "baidu" | "百度" | "百度翻译" => EngineKind::Baidu,
             "youdao" | "有道" | "有道翻译" => EngineKind::Youdao,
             "ali" | "aliyun" | "阿里" | "阿里翻译" => EngineKind::Ali,
-            "google" => EngineKind::Google,
-            "azure" | "microsoft-azure" => EngineKind::Azure,
+            "google" | "google（免key）" | "google(免key)" | "谷歌" | "谷歌翻译" => EngineKind::Google,
+            "azure" | "microsoft-azure" | "azure 翻译" | "azure翻译" => EngineKind::Azure,
             "deepl" => EngineKind::Deepl,
-            "openai" | "ai" | "llm" => EngineKind::Openai,
+            "bing" | "bing（免key）" | "bing(免key)" | "必应" | "必应翻译" => EngineKind::Bing,
             _ => EngineKind::Bing,
         }
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct OpenAiPreset {
-    pub id: &'static str,
-    pub endpoint: &'static str,
-    pub default_model: &'static str,
-    pub need_auth: bool,
-}
-
-pub const OPENAI_PRESETS: &[OpenAiPreset] = &[
-    OpenAiPreset { id: "openai", endpoint: "https://api.openai.com/v1", default_model: "gpt-4o-mini", need_auth: true },
-    OpenAiPreset { id: "deepseek", endpoint: "https://api.deepseek.com/v1", default_model: "deepseek-chat", need_auth: true },
-    OpenAiPreset { id: "qwen", endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1", default_model: "qwen-plus", need_auth: true },
-    OpenAiPreset { id: "zhipu", endpoint: "https://open.bigmodel.cn/api/paas/v4", default_model: "glm-4-flash", need_auth: true },
-    OpenAiPreset { id: "siliconflow", endpoint: "https://api.siliconflow.cn/v1", default_model: "Qwen/Qwen2.5-7B-Instruct", need_auth: true },
-    OpenAiPreset { id: "gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai", default_model: "gemini-2.0-flash", need_auth: true },
-    OpenAiPreset { id: "kimi", endpoint: "https://api.moonshot.cn/v1", default_model: "moonshot-v1-8k", need_auth: true },
-    OpenAiPreset { id: "doubao", endpoint: "https://ark.cn-beijing.volces.com/api/v3", default_model: "doubao-pro-32k", need_auth: true },
-    OpenAiPreset { id: "ollama", endpoint: "http://localhost:11434/v1", default_model: "qwen2.5:7b", need_auth: false },
-];
-
-pub fn find_openai_preset(id: &str) -> Option<&'static OpenAiPreset> {
-    OPENAI_PRESETS.iter().find(|p| p.id.eq_ignore_ascii_case(id))
+pub fn sanitize_azure_region(raw: &str) -> String {
+    raw.trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,9 +146,13 @@ pub const SUPPORTED_LANGS: &[LangInfo] = &[
 ];
 
 pub fn find_lang(code: &str) -> &'static LangInfo {
+    let trimmed = code.trim();
+    if trimmed == "自动（中↔英）" || trimmed == "自动(中↔英)" || trimmed == "自动" {
+        return &SUPPORTED_LANGS[0];
+    }
     SUPPORTED_LANGS
         .iter()
-        .find(|l| l.code.eq_ignore_ascii_case(code))
+        .find(|l| l.code.eq_ignore_ascii_case(trimmed) || l.label == trimmed)
         .unwrap_or(&SUPPORTED_LANGS[0])
 }
 
@@ -296,15 +284,9 @@ pub struct PluginConfig {
     pub comment_keep_original: bool,
     pub enable_cache: bool,
     pub show_status_bar: bool,
-    pub google_base_url: String,
     pub youdao_domain: String,
     pub azure_region: String,
     pub deepl_plan: String,
-    pub openai_preset: String,
-    pub openai_endpoint: String,
-    pub openai_model: String,
-    pub openai_prompt: String,
-    pub openai_need_auth: bool,
 }
 
 impl Default for PluginConfig {
@@ -321,15 +303,9 @@ impl Default for PluginConfig {
             comment_keep_original: false,
             enable_cache: true,
             show_status_bar: true,
-            google_base_url: "https://translate-pa.googleapis.com".to_owned(),
             youdao_domain: "general".to_owned(),
             azure_region: String::new(),
             deepl_plan: "free".to_owned(),
-            openai_preset: "openai".to_owned(),
-            openai_endpoint: "https://api.openai.com/v1".to_owned(),
-            openai_model: String::new(),
-            openai_prompt: String::new(),
-            openai_need_auth: true,
         }
     }
 }
@@ -351,32 +327,34 @@ impl PluginConfig {
             .or_else(|| host::setting_string("targetLang"))
             .unwrap_or(d.target_lang);
 
-        let google_base_url = host::setting_string("googleBaseUrl")
-            .map(|s| s.trim().trim_end_matches('/').to_owned())
-            .filter(|s| s.starts_with("https://") || s.starts_with("http://localhost") || s.starts_with("http://127.0.0.1"))
-            .unwrap_or(d.google_base_url);
-
-        let openai_preset = host::setting_string("openaiPreset")
-            .map(|s| s.trim().to_ascii_lowercase())
-            .filter(|s| !s.is_empty())
-            .unwrap_or(d.openai_preset);
-
-        let openai_endpoint = host::setting_string("openaiEndpoint")
-            .map(|s| s.trim().trim_end_matches('/').to_owned())
-            .filter(|s| !s.is_empty())
-            .unwrap_or(d.openai_endpoint);
-
-        let openai_model = host::setting_string("openaiModel")
-            .map(|s| s.trim().to_owned())
-            .unwrap_or_default();
-
         let selection_mode = host::setting_string("selectionMode")
-            .filter(|s| s == "inclusive" || s == "exclusive")
+            .and_then(|s| match s.trim() {
+                "inclusive" | "完整标识符" => Some("inclusive".to_owned()),
+                "exclusive" | "仅当前子词" => Some("exclusive".to_owned()),
+                _ => None,
+            })
             .unwrap_or(d.selection_mode);
 
-        let deepl_plan = host::setting_string("deeplPlan")
+        let deepl_plan = host::storage::get(STORAGE_DEEPL_PLAN)
+            .ok()
+            .flatten()
+            .or_else(|| host::setting_string("deeplPlan"))
             .filter(|s| s == "free" || s == "pro")
             .unwrap_or(d.deepl_plan);
+
+        let youdao_domain = host::storage::get(STORAGE_YOUDAO_DOMAIN)
+            .ok()
+            .flatten()
+            .or_else(|| host::setting_string("youdaoDomain"))
+            .filter(|s| matches!(s.as_str(), "general" | "computers" | "medicine" | "finance" | "game"))
+            .unwrap_or(d.youdao_domain);
+
+        let azure_region = host::storage::get(STORAGE_AZURE_REGION)
+            .ok()
+            .flatten()
+            .or_else(|| host::setting_string("azureRegion"))
+            .map(|s| sanitize_azure_region(&s))
+            .unwrap_or_default();
 
         let inline_hint_color = host::setting_string("inlineHintColor")
             .map(|s| valid_hex_color(s, d.inline_hint_color.clone()))
@@ -394,33 +372,10 @@ impl PluginConfig {
             comment_keep_original: host::setting_bool("commentKeepOriginal").unwrap_or(d.comment_keep_original),
             enable_cache: host::setting_bool("enableCache").unwrap_or(d.enable_cache),
             show_status_bar: host::setting_bool("showStatusBar").unwrap_or(d.show_status_bar),
-            google_base_url,
-            youdao_domain: host::setting_string("youdaoDomain")
-                .filter(|s| matches!(s.as_str(), "general" | "computers" | "medicine" | "finance" | "game"))
-                .unwrap_or(d.youdao_domain),
-            azure_region: host::setting_string("azureRegion").map(|s| s.trim().to_owned()).unwrap_or_default(),
+            youdao_domain,
+            azure_region,
             deepl_plan,
-            openai_preset,
-            openai_endpoint,
-            openai_model,
-            openai_prompt: host::setting_string("openaiPrompt").unwrap_or_default(),
-            openai_need_auth: host::setting_bool("openaiNeedAuth").unwrap_or(d.openai_need_auth),
         }
-    }
-
-    pub fn resolved_openai(&self) -> (String, String, bool, bool) {
-        let is_azure = self.openai_preset == "azure-openai";
-        if let Some(preset) = find_openai_preset(&self.openai_preset) {
-            let model = if self.openai_model.is_empty() {
-                preset.default_model.to_owned()
-            } else {
-                self.openai_model.clone()
-            };
-            let need_auth = if self.openai_preset == "ollama" { false } else { self.openai_need_auth && preset.need_auth };
-            return (preset.endpoint.to_owned(), model, need_auth, false);
-        }
-        let model = if self.openai_model.is_empty() { "gpt-4o-mini".to_owned() } else { self.openai_model.clone() };
-        (self.openai_endpoint.clone(), model, self.openai_need_auth, is_azure)
     }
 
     pub fn set_engine(&mut self, engine: EngineKind) {

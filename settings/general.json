@@ -2,83 +2,78 @@
   "properties": {
     "engine": {
       "type": "string",
-      "title": "默认翻译引擎",
-      "description": "百度 / 有道 / 阿里（凭据存于插件私有 files/*.json）；Bing / Google 免 Key；Azure / DeepL / OpenAI 兼容请在 Plugins 中配置对应 Secret。",
-      "group": "引擎与语言",
-      "enum": ["baidu", "youdao", "ali", "bing", "google", "azure", "deepl", "openai"],
-      "default": "baidu"
+      "title": "默认引擎",
+      "description": "Bing / Google 免 Key；百度 / 有道 / 阿里请在右侧栏「Translation › 设置」直接填写。",
+      "group": "基本设置",
+      "enum": ["百度翻译", "有道翻译", "阿里翻译", "Bing（免Key）", "Google（免Key）", "Azure 翻译", "DeepL"],
+      "default": "百度翻译"
     },
     "sourceLang": {
       "type": "string",
       "title": "源语言",
-      "description": "默认 auto 自动检测源语言。",
-      "group": "引擎与语言",
-      "enum": ["auto", "zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "ru", "pt", "it", "nl", "pl", "sv", "no", "da", "fi", "cs", "el", "tr", "ar", "he", "th", "vi", "id", "ms", "hi", "uk", "ro", "hu", "sk", "bg", "ca", "hr", "sl", "et"],
-      "default": "auto"
+      "group": "基本设置",
+      "enum": ["自动检测", "简体中文", "繁体中文", "英语", "日语", "韩语", "法语", "德语", "西班牙语", "俄语", "葡萄牙语", "意大利语", "荷兰语", "波兰语", "瑞典语", "挪威语", "丹麦语", "芬兰语", "捷克语", "希腊语", "土耳其语", "阿拉伯语", "希伯来语", "泰语", "越南语", "印度尼西亚语", "马来语", "印地语", "乌克兰语", "罗马尼亚语", "匈牙利语", "斯洛伐克语", "保加利亚语", "加泰罗尼亚语", "克罗地亚语", "斯洛文尼亚语", "爱沙尼亚语"],
+      "default": "自动检测"
     },
     "targetLang": {
       "type": "string",
       "title": "目标语言",
-      "description": "默认 auto（自动中↔英互译，支持多行中英混排逐行识别）。",
-      "group": "引擎与语言",
-      "enum": ["auto", "zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "ru", "pt", "it", "nl", "pl", "sv", "no", "da", "fi", "cs", "el", "tr", "ar", "he", "th", "vi", "id", "ms", "hi", "uk", "ro", "hu", "sk", "bg", "ca", "hr", "sl", "et"],
-      "default": "auto"
-    },
-    "autoFlipZhEn": {
-      "type": "boolean",
-      "title": "中英自动互译",
-      "description": "当目标语言为中文且原文主要是中文时，自动切换为翻译成英文；反之亦然。",
-      "group": "引擎与语言",
-      "default": true
-    },
-    "splitCamelCase": {
-      "type": "boolean",
-      "title": "自动拆分驼峰/下划线",
-      "description": "翻译代码标识符（如 getUserNameById、user_id、HTTPResponse）前自动拆分为自然词组。",
-      "group": "取词与显示",
-      "default": true
+      "description": "选「自动（中↔英）」可自动中英互译，支持多行混排逐行识别。",
+      "group": "基本设置",
+      "enum": ["自动（中↔英）", "简体中文", "繁体中文", "英语", "日语", "韩语", "法语", "德语", "西班牙语", "俄语", "葡萄牙语", "意大利语", "荷兰语", "波兰语", "瑞典语", "挪威语", "丹麦语", "芬兰语", "捷克语", "希腊语", "土耳其语", "阿拉伯语", "希伯来语", "泰语", "越南语", "印度尼西亚语", "马来语", "印地语", "乌克兰语", "罗马尼亚语", "匈牙利语", "斯洛伐克语", "保加利亚语", "加泰罗尼亚语", "克罗地亚语", "斯洛文尼亚语", "爱沙尼亚语"],
+      "default": "自动（中↔英）"
     },
     "selectionMode": {
       "type": "string",
-      "title": "无选区时的取词模式",
-      "description": "inclusive 选中完整标识符，exclusive 仅选中光标所在的驼峰子词。",
-      "group": "取词与显示",
-      "enum": ["inclusive", "exclusive"],
-      "default": "inclusive"
-    },
-    "showBubbleOnInline": {
-      "type": "boolean",
-      "title": "快速翻译同时显示悬浮气泡",
-      "description": "使用快速翻译（Ctrl+Shift+U）时，除行尾译文标签外同时在右上角显示不抢焦点的悬浮气泡。",
-      "group": "取词与显示",
-      "default": true
+      "title": "无选区取词模式",
+      "group": "翻译与显示",
+      "enum": ["完整标识符", "仅当前子词"],
+      "default": "完整标识符"
     },
     "inlineHintColor": {
       "type": "string",
       "title": "行内译文颜色",
-      "description": "十六进制颜色（如 #6ec1e4 或 #7a8899）。",
-      "group": "取词与显示",
+      "group": "翻译与显示",
+      "example": {
+        "text": "  译: 获取用户信息",
+        "style": "info"
+      },
       "default": "#6ec1e4"
+    },
+    "autoFlipZhEn": {
+      "type": "boolean",
+      "title": "中英自动互译",
+      "group": "翻译与显示",
+      "default": true
+    },
+    "splitCamelCase": {
+      "type": "boolean",
+      "title": "自动拆分驼峰 / 下划线",
+      "group": "翻译与显示",
+      "default": true
+    },
+    "showBubbleOnInline": {
+      "type": "boolean",
+      "title": "快速翻译显示悬浮气泡",
+      "group": "翻译与显示",
+      "default": true
     },
     "commentKeepOriginal": {
       "type": "boolean",
-      "title": "批量替换注释时保留原文",
-      "description": "开启后在译文下方/旁边保留原注释文本（双语注释）。",
-      "group": "注释翻译",
+      "title": "替换注释时保留原文",
+      "group": "翻译与显示",
       "default": false
     },
     "enableCache": {
       "type": "boolean",
       "title": "启用翻译缓存",
-      "description": "缓存最近的翻译结果，减少重复网络请求。",
-      "group": "缓存与状态栏",
+      "group": "翻译与显示",
       "default": true
     },
     "showStatusBar": {
       "type": "boolean",
-      "title": "显示状态栏快捷菜单",
-      "description": "在右下角状态栏显示当前翻译引擎与语言方向。",
-      "group": "缓存与状态栏",
+      "title": "显示状态栏菜单",
+      "group": "翻译与显示",
       "default": true
     }
   }

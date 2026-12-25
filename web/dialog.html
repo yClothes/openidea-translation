@@ -460,7 +460,18 @@
   }
   .popover.open { display: block; }
   .history-pop { width: 300px; max-height: 220px; overflow-y: auto; }
-  .engine-pop { width: 170px; }
+  .engine-pop { width: 214px; }
+  .eng-meta { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .eng-tag {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .eng-tag.free { background: rgba(73, 156, 84, 0.2); color: #67c272; }
+  .eng-tag.ok { background: rgba(84, 138, 247, 0.16); color: var(--jb-link); }
+  .eng-tag.miss { background: rgba(246, 195, 67, 0.16); color: #e5b84b; }
   .ctx-pop { width: 150px; }
   .pop-item {
     display: flex;
@@ -518,6 +529,89 @@
     pointer-events: none;
   }
   .copied-balloon.show { display: block; }
+
+  /* ---- Key config modal inside dialog ---- */
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.48);
+    z-index: 70;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: 100%;
+    max-width: 340px;
+    background: var(--jb-menu-bg);
+    border: 1px solid var(--jb-border);
+    border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .modal-title { font-size: 13px; font-weight: 600; color: var(--jb-text); }
+  .modal-badge {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-weight: 600;
+    background: rgba(134, 138, 145, 0.18);
+    color: var(--jb-muted);
+  }
+  .modal-badge.ok { background: rgba(73, 156, 84, 0.22); color: #67c272; }
+  .modal-field { display: flex; flex-direction: column; gap: 4px; }
+  .modal-label { font-size: 11px; color: var(--jb-muted); }
+  .modal-input, .modal-select {
+    width: 100%;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--jb-text);
+    background: var(--jb-editor-bg);
+    border: 1px solid var(--jb-border);
+    border-radius: 4px;
+    padding: 5px 8px;
+    outline: none;
+    user-select: text;
+  }
+  .modal-input:focus, .modal-select:focus { border-color: var(--jb-link); }
+  .modal-hint {
+    font-size: 11.5px;
+    color: var(--jb-muted);
+    line-height: 1.45;
+  }
+  .modal-hint.ok { color: #67c272; }
+  .modal-test-status {
+    display: none;
+    font-size: 11.5px;
+    line-height: 1.45;
+    padding: 6px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--jb-border);
+    background: var(--jb-editor-bg);
+    color: var(--jb-muted);
+    word-break: break-word;
+    user-select: text;
+  }
+  .modal-test-status.show { display: block; }
+  .modal-test-status.ok { border-color: rgba(73, 156, 84, 0.55); color: #67c272; background: rgba(73, 156, 84, 0.12); }
+  .modal-test-status.err { border-color: rgba(224, 93, 93, 0.55); color: #f08080; background: rgba(224, 93, 93, 0.12); }
+  .modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 4px;
+  }
 </style>
 </head>
 <body>
@@ -599,6 +693,7 @@
           <div id="errorMsg" class="error-msg"></div>
           <div class="error-btns">
             <button id="retryBtn" class="jb-btn">重试</button>
+            <button id="configErrBtn" class="jb-btn primary" style="display:none;">配置密钥</button>
             <button id="switchEngineErrBtn" class="jb-btn">切换翻译引擎</button>
           </div>
         </div>
@@ -651,6 +746,68 @@
 <div id="ctxPop" class="popover ctx-pop"></div>
 <div id="copiedBalloon" class="copied-balloon">译文已复制</div>
 
+<!-- Inline key config modal -->
+<div id="keyModal" class="modal-backdrop">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span class="modal-title">配置引擎与密钥</span>
+      <span id="keyModalBadge" class="modal-badge">未配置</span>
+      <div class="spacer"></div>
+      <button id="keyModalCloseBtn" class="action-btn" title="关闭">×</button>
+    </div>
+    <div class="modal-field">
+      <label class="modal-label">选择引擎</label>
+      <select id="cfgDlgEngine" class="modal-select"></select>
+    </div>
+    <div id="cfgDlgKeylessHint" class="modal-hint ok" style="display:none;">免 Key，开箱即用。</div>
+    <div id="cfgDlgAppWrap" style="display:none;flex-direction:column;gap:7px;">
+      <div class="modal-field">
+        <label class="modal-label">APP ID</label>
+        <input id="cfgDlgAppId" class="modal-input" type="text" placeholder="输入 APP ID" autocomplete="off" />
+      </div>
+      <div class="modal-field">
+        <label class="modal-label">密钥（Secret Key）</label>
+        <input id="cfgDlgAppKey" class="modal-input" type="password" placeholder="输入密钥" autocomplete="off" />
+      </div>
+      <div id="cfgDlgYoudaoWrap" class="modal-field" style="display:none;">
+        <label class="modal-label">翻译领域（可选）</label>
+        <select id="cfgDlgYoudaoDomain" class="modal-select">
+          <option value="general">通用</option>
+          <option value="computers">计算机</option>
+          <option value="medicine">医学</option>
+          <option value="finance">金融</option>
+          <option value="game">游戏</option>
+        </select>
+      </div>
+      <div class="modal-hint">仅写入当前用户独占的插件私有目录，不会进入项目或 Git。</div>
+    </div>
+    <div id="cfgDlgSecretWrap" style="display:none;flex-direction:column;gap:7px;">
+      <div class="modal-field">
+        <label class="modal-label">API Key</label>
+        <input id="cfgDlgSecretKey" class="modal-input" type="password" placeholder="粘贴 API Key" autocomplete="off" />
+      </div>
+      <div id="cfgDlgAzureWrap" class="modal-field" style="display:none;">
+        <label class="modal-label">区域（可选，全局资源留空）</label>
+        <input id="cfgDlgAzureRegion" class="modal-input" type="text" placeholder="例如 eastasia、eastus" />
+      </div>
+      <div id="cfgDlgDeeplWrap" class="modal-field" style="display:none;">
+        <label class="modal-label">账号类型</label>
+        <select id="cfgDlgDeeplPlan" class="modal-select">
+          <option value="free">免费版（Free）</option>
+          <option value="pro">专业版（Pro）</option>
+        </select>
+      </div>
+      <div class="modal-hint">密钥直接存入系统钥匙串，仅发送到官方接口。</div>
+    </div>
+    <div id="keyModalTestStatus" class="modal-test-status"></div>
+    <div class="modal-actions">
+      <button id="keyModalTestBtn" class="jb-btn" style="margin-right:auto;">测试连接</button>
+      <button id="keyModalCancelBtn" class="jb-btn">取消</button>
+      <button id="keyModalSaveBtn" class="jb-btn primary">保存并切换</button>
+    </div>
+  </div>
+</div>
+
 <script>
   const srcLang = document.getElementById('srcLang');
   const tgtLang = document.getElementById('tgtLang');
@@ -664,7 +821,28 @@
   const errorCard = document.getElementById('errorCard');
   const errorMsg = document.getElementById('errorMsg');
   const retryBtn = document.getElementById('retryBtn');
+  const configErrBtn = document.getElementById('configErrBtn');
   const switchEngineErrBtn = document.getElementById('switchEngineErrBtn');
+  const keyModal = document.getElementById('keyModal');
+  const keyModalBadge = document.getElementById('keyModalBadge');
+  const keyModalCloseBtn = document.getElementById('keyModalCloseBtn');
+  const keyModalTestBtn = document.getElementById('keyModalTestBtn');
+  const keyModalTestStatus = document.getElementById('keyModalTestStatus');
+  const keyModalCancelBtn = document.getElementById('keyModalCancelBtn');
+  const keyModalSaveBtn = document.getElementById('keyModalSaveBtn');
+  const cfgDlgEngine = document.getElementById('cfgDlgEngine');
+  const cfgDlgKeylessHint = document.getElementById('cfgDlgKeylessHint');
+  const cfgDlgAppWrap = document.getElementById('cfgDlgAppWrap');
+  const cfgDlgAppId = document.getElementById('cfgDlgAppId');
+  const cfgDlgAppKey = document.getElementById('cfgDlgAppKey');
+  const cfgDlgYoudaoWrap = document.getElementById('cfgDlgYoudaoWrap');
+  const cfgDlgYoudaoDomain = document.getElementById('cfgDlgYoudaoDomain');
+  const cfgDlgSecretWrap = document.getElementById('cfgDlgSecretWrap');
+  const cfgDlgSecretKey = document.getElementById('cfgDlgSecretKey');
+  const cfgDlgAzureWrap = document.getElementById('cfgDlgAzureWrap');
+  const cfgDlgAzureRegion = document.getElementById('cfgDlgAzureRegion');
+  const cfgDlgDeeplWrap = document.getElementById('cfgDlgDeeplWrap');
+  const cfgDlgDeeplPlan = document.getElementById('cfgDlgDeeplPlan');
   const srcTranslit = document.getElementById('srcTranslit');
   const tgtTranslit = document.getElementById('tgtTranslit');
   const clearBtn = document.getElementById('clearBtn');
@@ -696,6 +874,11 @@
   let langs = [];
   let langMap = {};
   let currentEngine = 'baidu';
+  let credsState = {};
+  let youdaoDomainState = 'general';
+  let azureRegionState = '';
+  let deeplPlanState = 'free';
+  let retranslateOnKeySave = false;
   let historyList = [];
   let lastResult = null;
   let canReplace = false;
@@ -722,13 +905,80 @@
     ctxPop.classList.remove('open');
   }
 
-  function showCopiedBalloon(anchorEl) {
+  function showCopiedBalloon(anchorEl, text) {
+    copiedBalloon.textContent = text || '译文已复制';
     const r = anchorEl.getBoundingClientRect();
-    copiedBalloon.style.left = `${Math.max(8, Math.min(window.innerWidth - 96, r.left + r.width / 2 - 38))}px`;
+    copiedBalloon.style.left = `${Math.max(8, Math.min(window.innerWidth - 116, r.left + r.width / 2 - 44))}px`;
     copiedBalloon.style.top = `${Math.max(6, r.top - 30)}px`;
     copiedBalloon.classList.add('show');
     clearTimeout(balloonTimer);
     balloonTimer = setTimeout(() => copiedBalloon.classList.remove('show'), 2000);
+  }
+
+  function refreshKeyModalFields() {
+    const eng = cfgDlgEngine.value;
+    cfgDlgKeylessHint.style.display = 'none';
+    cfgDlgAppWrap.style.display = 'none';
+    cfgDlgSecretWrap.style.display = 'none';
+    const setBadge = (text, ok) => {
+      keyModalBadge.textContent = text;
+      keyModalBadge.className = 'modal-badge' + (ok ? ' ok' : '');
+    };
+    if (eng === 'bing' || eng === 'google') {
+      setBadge('免 Key', true);
+      cfgDlgKeylessHint.style.display = 'block';
+      keyModalSaveBtn.textContent = '切换使用';
+    } else if (eng === 'baidu' || eng === 'youdao' || eng === 'ali') {
+      const ok = !!credsState[eng];
+      setBadge(ok ? '已配置' : '未配置', ok);
+      cfgDlgAppWrap.style.display = 'flex';
+      cfgDlgYoudaoWrap.style.display = eng === 'youdao' ? 'flex' : 'none';
+      cfgDlgAppId.placeholder = ok ? '已配置，如需替换请重填 APP ID' : '输入 APP ID';
+      cfgDlgAppKey.placeholder = ok ? '已配置，如需替换请重填密钥' : '输入密钥';
+      keyModalSaveBtn.textContent = '保存并切换';
+    } else {
+      const isAz = eng === 'azure';
+      const ok = isAz ? !!credsState.azure : !!credsState.deepl;
+      setBadge(ok ? '已配置' : '未配置', ok);
+      cfgDlgSecretWrap.style.display = 'flex';
+      cfgDlgAzureWrap.style.display = isAz ? 'flex' : 'none';
+      cfgDlgDeeplWrap.style.display = isAz ? 'none' : 'flex';
+      cfgDlgSecretKey.placeholder = ok ? '已配置，留空保留原 Key 或粘贴替换' : '粘贴 API Key';
+      keyModalSaveBtn.textContent = '保存并切换';
+    }
+  }
+
+  function openKeyModal(engineId, noticeText) {
+    closeAllPopovers();
+    cfgDlgEngine.innerHTML = '';
+    for (const e of engines) {
+      const opt = document.createElement('option');
+      opt.value = e.id;
+      opt.textContent = (e.id === 'bing' || e.id === 'google') ? `${e.name}（免 Key）` : e.name;
+      cfgDlgEngine.appendChild(opt);
+    }
+    cfgDlgEngine.value = engineId || currentEngine;
+    cfgDlgAppId.value = '';
+    cfgDlgAppKey.value = '';
+    cfgDlgSecretKey.value = '';
+    cfgDlgYoudaoDomain.value = youdaoDomainState || 'general';
+    cfgDlgAzureRegion.value = azureRegionState || '';
+    cfgDlgDeeplPlan.value = deeplPlanState || 'free';
+    if (noticeText) {
+      keyModalTestStatus.className = 'modal-test-status show';
+      keyModalTestStatus.textContent = noticeText;
+    } else {
+      keyModalTestStatus.className = 'modal-test-status';
+      keyModalTestStatus.textContent = '';
+    }
+    keyModalTestBtn.disabled = false;
+    refreshKeyModalFields();
+    keyModal.classList.add('open');
+  }
+
+  function closeKeyModal() {
+    keyModal.classList.remove('open');
+    inputArea.focus();
   }
 
   function fillOptions(engList, langList) {
@@ -774,6 +1024,8 @@
     errorCard.classList.add('show');
     errorMsg.textContent = message || '';
     errorMsg.title = message || '';
+    const needKey = /未找到|未配置|凭据|key|secret|认证|授权/i.test(message || '');
+    configErrBtn.style.display = needKey ? 'inline-block' : 'none';
     copyBtn.disabled = true;
     starBtn.disabled = true;
     replaceWrap.classList.remove('show');
@@ -943,6 +1195,19 @@
     }
     fillOptions(data.engines, data.langs);
     if (data.engine) currentEngine = data.engine;
+    if (data.creds && typeof data.creds === 'object') credsState = data.creds;
+    if (typeof data.youdaoDomain === 'string') youdaoDomainState = data.youdaoDomain;
+    if (typeof data.azureRegion === 'string') azureRegionState = data.azureRegion;
+    if (typeof data.deeplPlan === 'string') deeplPlanState = data.deeplPlan;
+    if (keyModal.classList.contains('open')) refreshKeyModalFields();
+    if (data.toast) showCopiedBalloon(engineBtn, data.toast);
+    if (retranslateOnKeySave && !data.loading) {
+      retranslateOnKeySave = false;
+      if (inputArea.value.trim()) {
+        doTranslateNow();
+        return;
+      }
+    }
     if (data.src) srcLang.value = data.src;
     if (data.tgt) tgtLang.value = data.tgt;
     if (typeof data.hasUserSetTarget === 'boolean') hasUserSetTargetLang = data.hasUserSetTarget;
@@ -1032,26 +1297,65 @@
     closeAllPopovers();
     enginePop.innerHTML = '';
     for (const e of engines) {
+      const isKeyless = e.id === 'bing' || e.id === 'google';
+      const configured = isKeyless || !!credsState[e.id];
       const item = document.createElement('div');
       item.className = 'pop-item';
-      item.textContent = e.name;
+
+      const label = document.createElement('span');
+      label.textContent = e.name;
+      item.appendChild(label);
+
+      const meta = document.createElement('span');
+      meta.className = 'eng-meta';
+      const tag = document.createElement('span');
+      if (isKeyless) {
+        tag.className = 'eng-tag free';
+        tag.textContent = '免 Key';
+      } else if (configured) {
+        tag.className = 'eng-tag ok';
+        tag.textContent = '已配置';
+      } else {
+        tag.className = 'eng-tag miss';
+        tag.textContent = '需配置';
+      }
+      meta.appendChild(tag);
+
       if (e.id === currentEngine) {
         const mark = document.createElement('span');
         mark.textContent = '✓';
         mark.style.color = 'var(--jb-link)';
-        item.appendChild(mark);
+        meta.appendChild(mark);
       }
+      item.appendChild(meta);
+
       item.onclick = () => {
-        currentEngine = e.id;
         enginePop.classList.remove('open');
+        if (!configured) {
+          openKeyModal(e.id, `「${e.name}」尚未配置密钥，请添加后保存（也可先点「测试连接」验证）。`);
+          return;
+        }
+        currentEngine = e.id;
         send({ op: 'set-engine', engine: e.id });
         if (retranslateAfter || inputArea.value.trim()) doTranslateNow();
       };
       enginePop.appendChild(item);
     }
+    const sep = document.createElement('div');
+    sep.style.cssText = 'height:1px;background:var(--jb-border);margin:4px 2px;';
+    enginePop.appendChild(sep);
+    const cfgItem = document.createElement('div');
+    cfgItem.className = 'pop-item';
+    cfgItem.textContent = '配置引擎与密钥…';
+    cfgItem.onclick = () => {
+      enginePop.classList.remove('open');
+      openKeyModal(currentEngine);
+    };
+    enginePop.appendChild(cfgItem);
+
     const r = anchorEl.getBoundingClientRect();
-    enginePop.style.left = `${Math.max(8, Math.min(window.innerWidth - 178, r.right - 170))}px`;
-    enginePop.style.top = `${Math.min(window.innerHeight - 200, r.bottom + 4)}px`;
+    enginePop.style.left = `${Math.max(8, Math.min(window.innerWidth - 222, r.right - 214))}px`;
+    enginePop.style.top = `${Math.min(window.innerHeight - 250, r.bottom + 4)}px`;
     enginePop.classList.add('open');
   }
 
@@ -1166,8 +1470,77 @@
   };
 
   engineBtn.onclick = (e) => { e.stopPropagation(); openEngineMenu(engineBtn, false); };
+  configErrBtn.onclick = () => openKeyModal(currentEngine);
   switchEngineErrBtn.onclick = (e) => { e.stopPropagation(); openEngineMenu(switchEngineErrBtn, true); };
   retryBtn.onclick = () => doTranslateNow();
+  cfgDlgEngine.addEventListener('change', () => {
+    keyModalTestStatus.className = 'modal-test-status';
+    keyModalTestStatus.textContent = '';
+    refreshKeyModalFields();
+  });
+  keyModalTestBtn.onclick = () => {
+    keyModalTestBtn.disabled = true;
+    keyModalTestStatus.className = 'modal-test-status show';
+    keyModalTestStatus.textContent = '正在测试连通性…';
+    send({
+      op: 'test-engine',
+      provider: cfgDlgEngine.value,
+      appId: cfgDlgAppId.value.trim(),
+      appKey: cfgDlgAppKey.value.trim(),
+      key: cfgDlgSecretKey.value.trim(),
+      youdaoDomain: cfgDlgYoudaoDomain.value,
+      azureRegion: cfgDlgAzureRegion.value,
+      deeplPlan: cfgDlgDeeplPlan.value
+    });
+  };
+  keyModalCloseBtn.onclick = closeKeyModal;
+  keyModalCancelBtn.onclick = closeKeyModal;
+  keyModal.addEventListener('click', (e) => { if (e.target === keyModal) closeKeyModal(); });
+  keyModalSaveBtn.onclick = () => {
+    const eng = cfgDlgEngine.value;
+    if (eng === 'bing' || eng === 'google') {
+      currentEngine = eng;
+      send({ op: 'set-engine', engine: eng });
+      closeKeyModal();
+      if (inputArea.value.trim()) doTranslateNow();
+      return;
+    }
+    if (eng === 'baidu' || eng === 'youdao' || eng === 'ali') {
+      const appId = cfgDlgAppId.value.trim();
+      const appKey = cfgDlgAppKey.value.trim();
+      if (!appId || !appKey) {
+        if (credsState[eng]) {
+          currentEngine = eng;
+          send({ op: 'set-engine', engine: eng });
+          closeKeyModal();
+          if (inputArea.value.trim()) doTranslateNow();
+          return;
+        }
+        showCopiedBalloon(keyModalSaveBtn, '请填写 APP ID 和密钥');
+        return;
+      }
+      currentEngine = eng;
+      retranslateOnKeySave = !!inputArea.value.trim();
+      send({ op: 'save-creds', provider: eng, appId, appKey, youdaoDomain: cfgDlgYoudaoDomain.value });
+      closeKeyModal();
+      return;
+    }
+    const key = cfgDlgSecretKey.value.trim();
+    if (!key && !credsState[eng]) {
+      showCopiedBalloon(keyModalSaveBtn, '请粘贴 API Key');
+      return;
+    }
+    currentEngine = eng;
+    retranslateOnKeySave = !!inputArea.value.trim();
+    send({
+      op: 'save-secret-engine',
+      provider: eng,
+      key,
+      azureRegion: cfgDlgAzureRegion.value,
+      deeplPlan: cfgDlgDeeplPlan.value
+    });
+    closeKeyModal();
+  };
 
   pinBtn.onclick = () => {
     isPinned = !isPinned;
@@ -1230,6 +1603,9 @@
   document.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape') {
+      if (keyModal.classList.contains('open')) {
+        e.preventDefault(); closeKeyModal(); return;
+      }
       if (historyPop.classList.contains('open') || enginePop.classList.contains('open') || ctxPop.classList.contains('open')) {
         e.preventDefault(); closeAllPopovers(); return;
       }
@@ -1263,7 +1639,7 @@
   let blurCloseTimer = null;
   let selectGuardUntil = 0;
 
-  for (const sel of [srcLang, tgtLang, replaceVariant]) {
+  for (const sel of [srcLang, tgtLang, replaceVariant, cfgDlgEngine, cfgDlgYoudaoDomain, cfgDlgDeeplPlan]) {
     sel.addEventListener('pointerdown', () => { selectGuardUntil = Date.now() + 400; });
     sel.addEventListener('change', () => { selectGuardUntil = 0; });
   }
@@ -1293,6 +1669,11 @@
       try {
         const data = typeof msg === 'string' ? JSON.parse(msg) : msg;
         if (data && data.op === 'state') renderState(data);
+        if (data && data.op === 'test-result') {
+          keyModalTestBtn.disabled = false;
+          keyModalTestStatus.className = 'modal-test-status show ' + (data.ok ? 'ok' : 'err');
+          keyModalTestStatus.textContent = data.message || (data.ok ? '连接成功' : '连接失败');
+        }
       } catch (_) {}
     });
   }

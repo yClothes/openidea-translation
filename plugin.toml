@@ -1,11 +1,11 @@
 id = "yclothes.translation"
 name = "Translation"
-version = "0.2.4"
-description = "OpenIDEA 多引擎翻译插件：支持百度翻译、有道翻译、阿里翻译、Bing、Google、Microsoft Azure、DeepL 与 OpenAI 兼容服务商，提供左右分栏翻译弹窗、智能取词与驼峰分词、翻译并替换、行内/悬浮快速预览、代码注释批量翻译、历史记录、生词本与每日一词。"
+version = "0.2.5"
+description = "OpenIDEA 多引擎翻译插件：支持百度翻译、有道翻译、阿里翻译、Bing、Google、Azure 翻译与 DeepL，提供左右分栏翻译弹窗、智能取词与驼峰分词、翻译并替换、行内/悬浮快速预览、代码注释批量翻译、历史记录、生词本与每日一词。"
 authors = ["yClothes"]
 homepage = "https://github.com/yClothes/openidea-translation"
 license = "MIT"
-change-notes = "0.2.4 — 新增目标语言「自动（中↔英）」选项：单行自动识别中译英/英译中，多行中英混排自动逐行识别并按原行序合并返回。"
+change-notes = "0.2.5 — 精简为纯翻译引擎插件（移除 AI 接口与所有可配置服务地址，杜绝密钥外发风险）；全中文设置选项；仅保留 DeepL 与 Azure 翻译 2 个 Secret 框；侧栏「设置」面板按引擎动态显示凭据填写卡片。"
 categories = ["tools"]
 icon = "icon.svg"
 icon-dark = "icon.svg"
@@ -36,35 +36,19 @@ optional = [
     "net:api.cognitive.microsofttranslator.com",
     "net:openapi.youdao.com",
     "net:mt.aliyuncs.com",
-    "net:open.bigmodel.cn",
-    "net:api.siliconflow.cn",
     "net:api-free.deepl.com",
-    "net:api.deepl.com",
-    "net:api.openai.com",
-    "net:api.deepseek.com",
-    "net:dashscope.aliyuncs.com",
-    "net:generativelanguage.googleapis.com",
-    "net:api.moonshot.cn",
-    "net:ark.cn-beijing.volces.com",
-    "net:localhost",
-    "net:ask",
-    "net:setting:openaiEndpoint"
+    "net:api.deepl.com"
 ]
 
 [[contributes.secrets]]
 name = "azure-translator-key"
-label = "Microsoft Azure Translator Key"
-description = "用于 Microsoft Azure 翻译引擎（请求头 Ocp-Apim-Subscription-Key）。"
+label = "Azure 翻译"
+description = "仅发送至官方 api.cognitive.microsofttranslator.com。"
 
 [[contributes.secrets]]
 name = "deepl-api-key"
-label = "DeepL API Key"
-description = "用于 DeepL 翻译引擎（Free 或 Pro 账号）。"
-
-[[contributes.secrets]]
-name = "openai-api-key"
-label = "OpenAI / 兼容接口 API Key"
-description = "用于 OpenAI、DeepSeek、通义千问、Gemini、Kimi、豆包、Azure OpenAI 等（本地 Ollama 可关闭鉴权后留空）。"
+label = "DeepL"
+description = "仅发送至官方 api-free.deepl.com / api.deepl.com。"
 
 [[contributes.commands]]
 id = "translate"
@@ -123,6 +107,11 @@ title = "Translation: 打开翻译与生词本面板"
 category = "Translation"
 
 [[contributes.commands]]
+id = "open-settings"
+title = "Translation: 打开引擎与密钥设置面板"
+category = "Translation"
+
+[[contributes.commands]]
 id = "add-wordbook"
 title = "Translation: 收藏选中内容到生词本"
 category = "Translation"
@@ -135,6 +124,11 @@ category = "Translation"
 [[contributes.commands]]
 id = "switch-target-lang"
 title = "Translation: 切换目标语言…"
+category = "Translation"
+
+[[contributes.commands]]
+id = "check-credentials"
+title = "Translation: 检查各引擎凭据状态"
 category = "Translation"
 
 [[contributes.commands]]
@@ -262,29 +256,4 @@ location = "right"
 
 [contributes.settings]
 title = "Translation 翻译插件"
-
-[[contributes.settings.pages]]
-id = "general"
-title = "常用设置"
 schema = "settings/general.json"
-
-[[contributes.settings.pages.actions]]
-title = "切换翻译引擎"
-command = "switch-engine"
-
-[[contributes.settings.pages.actions]]
-title = "每日一词"
-command = "word-of-day"
-
-[[contributes.settings.pages.actions]]
-title = "清空翻译缓存"
-command = "clear-cache"
-
-[[contributes.settings.pages]]
-id = "engines"
-title = "引擎配置"
-schema = "settings/engines.json"
-
-[[contributes.settings.pages.actions]]
-title = "打开翻译面板"
-command = "open-panel"

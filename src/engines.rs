@@ -5,7 +5,6 @@
 //! - Google Translate (keyless: translate-pa.googleapis.com/v1/translate + examples/dict/correction)
 //! - Microsoft Azure Translator v3.0 (header key: Ocp-Apim-Subscription-Key)
 //! - DeepL API (Free / Pro, header key: DeepL-Auth-Key)
-//! - OpenAI-compatible Chat Completions (8 presets + custom + Azure OpenAI)
 
 use crate::config::{ali_lang_code, baidu_lang_code, find_lang, find_target_lang, lang_from_provider_code, youdao_lang_code, EngineKind, PluginConfig};
 use crate::md5::md5_hex;
@@ -98,10 +97,9 @@ pub fn translate(
         EngineKind::Youdao => translate_youdao(cfg, query, src_lang, target_lang)?,
         EngineKind::Ali => translate_ali(query, src_lang, target_lang)?,
         EngineKind::Bing => translate_bing(query, src_lang, target_lang, bing_auth)?,
-        EngineKind::Google => translate_google(cfg, query, src_lang, target_lang)?,
+        EngineKind::Google => translate_google(query, src_lang, target_lang)?,
         EngineKind::Azure => translate_azure(cfg, query, src_lang, target_lang)?,
         EngineKind::Deepl => translate_deepl(cfg, query, src_lang, target_lang)?,
-        EngineKind::Openai => translate_openai(cfg, query, src_lang, target_lang)?,
     };
     res.original = original.to_owned();
     res.query = query.to_owned();
@@ -214,8 +212,74 @@ fn load_private_creds(filename: &str, label: &str) -> Result<AppCreds, Error> {
     })
 }
 
+/// Runs a real uncached connectivity check ("hello" -> "zh-CN") and returns `(translation, elapsed_ms)`.
+pub fn test_connectivity(
+    cfg: &PluginConfig,
+    engine: EngineKind,
+    override_creds: Option<(&str, &str)>,
+) -> Result<(String, u128), Error> {
+    let start = std::time::Instant::now();
+    let sample = "hello";
+    let mut bing_auth = None;
+    let res = match (engine, override_creds) {
+        (EngineKind::Baidu, Some((id, key))) => {
+            translate_baidu_with_creds(&make_override_creds(id, key)?, sample, "en", "zh-CN")?
+        }
+        (EngineKind::Youdao, Some((id, key))) => {
+            translate_youdao_with_creds(cfg, &make_override_creds(id, key)?, sample, "en", "zh-CN")?
+        }
+        (EngineKind::Ali, Some((id, key))) => {
+            translate_ali_with_creds(&make_override_creds(id, key)?, sample, "en", "zh-CN")?
+        }
+        _ => {
+            let mut tmp_cfg = cfg.clone();
+            tmp_cfg.engine = engine;
+            translate(&tmp_cfg, sample, sample, "en", "zh-CN", &mut bing_auth)?
+        }
+    };
+    let elapsed_ms = start.elapsed().as_millis();
+    if res.translation.trim().is_empty() {
+        return Err(Error::Failed("接口返回空译文".into()));
+    }
+    Ok((res.translation, elapsed_ms))
+}
+
+fn make_override_creds(app_id: &str, app_key: &str) -> Result<AppCreds, Error> {
+    let id = app_id.trim();
+    let key = app_key.trim();
+    if id.is_empty() || key.is_empty() {
+        return Err(Error::Invalid("APP ID 和密钥均不能为空".into()));
+    }
+    Ok(AppCreds { app_id: id.to_owned(), app_key: key.to_owned() })
+}
+
 fn load_baidu_creds() -> Result<AppCreds, Error> {
     load_private_creds("baidu.json", "百度翻译")
+}
+
+/// Checks whether a private JSON credential file exists and has non-empty fields without exposing secrets.
+pub fn has_private_creds(filename: &str) -> bool {
+    load_private_creds(filename, filename).is_ok()
+}
+
+/// Saves `{ "app_id": ..., "app_key": ... }` to an allow-listed private credential file.
+pub fn save_private_creds(provider: &str, app_id: &str, app_key: &str) -> Result<(), Error> {
+    let filename = match provider {
+        "baidu" => "baidu.json",
+        "youdao" => "youdao.json",
+        "ali" => "ali.json",
+        _ => return Err(Error::Invalid("不支持的凭据类型".into())),
+    };
+    let id = app_id.trim();
+    let key = app_key.trim();
+    if id.is_empty() || key.is_empty() {
+        return Err(Error::Invalid("APP ID 和密钥均不能为空".into()));
+    }
+    let dir = host::fs::plugin_dir()?;
+    let sep = if dir.contains('\\') { '\\' } else { '/' };
+    let path = format!("{}{sep}{filename}", dir.trim_end_matches(['/', '\\']));
+    let content = json!({ "app_id": id, "app_key": key }).to_string();
+    host::fs::write_file(&path, &content)
 }
 
 /// Formats UNIX timestamp (seconds) as UTC ISO-8601 `YYYY-MM-DDTHH:MM:SSZ`.
@@ -279,6 +343,16 @@ fn translate_youdao(
     target_lang: &str,
 ) -> Result<TranslationResult, Error> {
     let creds = load_private_creds("youdao.json", "有道翻译")?;
+    translate_youdao_with_creds(cfg, &creds, query, src_lang, target_lang)
+}
+
+fn translate_youdao_with_creds(
+    cfg: &PluginConfig,
+    creds: &AppCreds,
+    query: &str,
+    src_lang: &str,
+    target_lang: &str,
+) -> Result<TranslationResult, Error> {
     let src_info = find_lang(src_lang);
     let tgt_info = find_target_lang(target_lang);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
@@ -386,6 +460,10 @@ fn translate_youdao(
 
 fn translate_ali(query: &str, src_lang: &str, target_lang: &str) -> Result<TranslationResult, Error> {
     let creds = load_private_creds("ali.json", "阿里云翻译")?;
+    translate_ali_with_creds(&creds, query, src_lang, target_lang)
+}
+
+fn translate_ali_with_creds(creds: &AppCreds, query: &str, src_lang: &str, target_lang: &str) -> Result<TranslationResult, Error> {
     let src_info = find_lang(src_lang);
     let tgt_info = find_target_lang(target_lang);
     let content_type = "application/x-www-form-urlencoded; charset=UTF-8";
@@ -537,6 +615,10 @@ fn translate_baidu_batch(texts: &[String], src_lang: &str, target_lang: &str) ->
 
 fn translate_baidu(query: &str, src_lang: &str, target_lang: &str) -> Result<TranslationResult, Error> {
     let creds = load_baidu_creds()?;
+    translate_baidu_with_creds(&creds, query, src_lang, target_lang)
+}
+
+fn translate_baidu_with_creds(creds: &AppCreds, query: &str, src_lang: &str, target_lang: &str) -> Result<TranslationResult, Error> {
     let src_info = find_lang(src_lang);
     let tgt_info = find_target_lang(target_lang);
     let from = baidu_lang_code(src_info.code);
@@ -947,14 +1029,13 @@ fn strip_html_tags(input: &str) -> String {
 }
 
 fn translate_google(
-    cfg: &PluginConfig,
     query: &str,
     src_lang: &str,
     target_lang: &str,
 ) -> Result<TranslationResult, Error> {
     let src_info = find_lang(src_lang);
     let tgt_info = find_target_lang(target_lang);
-    let base = cfg.google_base_url.trim_end_matches('/');
+    let base = crate::config::DEFAULT_GOOGLE_BASE_URL;
 
     let url = format!(
         "{base}/v1/translate?params.client=gtx&query.text={}&query.source_language={}&query.target_language={}&query.display_language=zh-CN&key={}&data_types=TRANSLATION&data_types=BILINGUAL_DICTIONARY_FULL&data_types=ROMANIZATION_SOURCE&data_types=ROMANIZATION_TARGET&data_types=QUERY_CORRECTION&data_types=EXAMPLE_SENTENCES_SOURCE&data_types=ALTERNATIVE_TRANSLATION",
@@ -1273,97 +1354,6 @@ fn translate_deepl(
         src_lang: src_info.code.to_owned(),
         target_lang: tgt_info.code.to_owned(),
         detected_lang: detected,
-        src_transliteration: None,
-        tgt_transliteration: None,
-        spell_correction: None,
-        dict: Vec::new(),
-        examples: Vec::new(),
-        alternatives: Vec::new(),
-        from_cache: false,
-    })
-}
-
-// ---------------------------------------------------------------------------
-// OpenAI-compatible Chat Completions (8 presets + Azure OpenAI + custom)
-// ---------------------------------------------------------------------------
-
-fn translate_openai(
-    cfg: &PluginConfig,
-    query: &str,
-    src_lang: &str,
-    target_lang: &str,
-) -> Result<TranslationResult, Error> {
-    let src_info = find_lang(src_lang);
-    let tgt_info = find_target_lang(target_lang);
-    let (endpoint, model, need_auth, is_azure) = cfg.resolved_openai();
-
-    let ep = endpoint.trim_end_matches('/');
-    let url = if is_azure || ep.contains("/chat/completions") {
-        ep.to_owned()
-    } else if ep.ends_with("/v1") || ep.ends_with("/v3") || ep.ends_with("/openai") {
-        format!("{ep}/chat/completions")
-    } else {
-        format!("{ep}/v1/chat/completions")
-    };
-
-    let system_prompt = if !cfg.openai_prompt.trim().is_empty() {
-        cfg.openai_prompt
-            .replace("{source}", src_info.english_name)
-            .replace("{target}", tgt_info.english_name)
-    } else if src_info.code == "auto" {
-        format!(
-            "You are a translation engine. Translate the user's text into {}. Preserve technical terms and formatting. Output only the translated text with no quotes or explanations.",
-            tgt_info.english_name
-        )
-    } else {
-        format!(
-            "You are a translation engine. Translate the user's text from {} to {}. Preserve technical terms and formatting. Output only the translated text with no quotes or explanations.",
-            src_info.english_name, tgt_info.english_name
-        )
-    };
-
-    let body = json!({
-        "model": model,
-        "temperature": 0.1,
-        "messages": [
-            { "role": "system", "content": system_prompt },
-            { "role": "user", "content": query }
-        ]
-    });
-
-    let mut req = HttpRequest::post(&url, body.to_string()).header("Content-Type", "application/json");
-    if need_auth {
-        if !host::secret_is_set("openai-api-key") {
-            return Err(Error::Failed(
-                "未配置 openai-api-key，请在 Settings › Plugins › Translation 中填写（使用本地 Ollama 预设可免鉴权）。".into(),
-            ));
-        }
-        if is_azure {
-            req = req.header("api-key", "{{secret:openai-api-key}}");
-        } else {
-            req = req.header("Authorization", "Bearer {{secret:openai-api-key}}");
-        }
-    }
-    req.timeout_ms = Some(30_000);
-    let resp = host::fetch(&req)?;
-    if !(200..300).contains(&resp.status) {
-        return Err(Error::Failed(format!(
-            "OpenAI 兼容接口失败 (HTTP {}): {}",
-            resp.status,
-            truncate_chars(&resp.text(), 180)
-        )));
-    }
-    let v: Value = serde_json::from_str(&resp.text()).map_err(|e| Error::Failed(format!("AI 响应解析失败: {e}")))?;
-    let translation = v["choices"][0]["message"]["content"].as_str().map(str::trim).unwrap_or("").to_owned();
-
-    Ok(TranslationResult {
-        engine: format!("openai:{}", cfg.openai_preset),
-        original: String::new(),
-        query: String::new(),
-        translation,
-        src_lang: src_info.code.to_owned(),
-        target_lang: tgt_info.code.to_owned(),
-        detected_lang: src_info.code.to_owned(),
         src_transliteration: None,
         tgt_transliteration: None,
         spell_correction: None,
